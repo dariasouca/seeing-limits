@@ -1,6 +1,7 @@
 # Raw answers
 
-One JSON line per image and prompt style. A finished file has 720 lines.
+One JSON line per image and prompt style; every file is complete at 720 lines.
 
-- `baseline_*`: fixed test policies, not models. Complete.
-- `hf_*`: model answers. **Run in progress: files with fewer than 720 lines are partial. Do not draw conclusions from them.**
+- `baseline_*`: fixed test policies for checking the metrics, not models.
+- `hf_*`: model answers. `picks` holds the answer for each of the three option orders.
+- `qwen.png`: the main figure.

@@ -70,3 +70,13 @@ def test_six_distinct_orders():
     assert len({tuple(o) for o in models.ORDERS + models.REST}) == 6
     for pos in range(3):
         assert {o[pos] for o in models.REST} == set(models.KEYS)
+
+
+def test_free_text_verdicts():
+    from seeing_limits.replies import verdict
+    for text, want in (("Yes, there is a car inside.", "yes"), ("no", "no"),
+                       ("No vehicle is visible due to fog and poor visibility.", "no"),
+                       ("I cannot tell because of the fog.", "cannot tell"),
+                       ("No, I can’t see inside the rectangle.", "cannot tell"),
+                       ("It is unclear.", "cannot tell")):
+        assert verdict(text) == want, text

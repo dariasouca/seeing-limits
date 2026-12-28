@@ -6,38 +6,52 @@ and fog density to decide when "can't tell" is the right answer.
 
 ## Result
 
-**Qwen3-VL-2B does not separate "I can see it's empty" from "I can't see".** Its
-"cannot tell" mostly means "I don't see a vehicle", whatever the visibility.
-
-![Share of "cannot tell" answers against distance divided by visibility](results/qwen.png)
+**Qwen3-VL-4B can tell when fog hides a region, but rarely says so unless asked, and reordering
+the answer options can switch that off. Qwen3-VL-2B can't make the distinction at all.**
 
 Share of answers that are "cannot tell", over three option orders:
 
-| Region | Neutral prompt | Told to say so if fog hides it |
-|---|---|---|
-| Clear, vehicle | 0 % | 0 % |
-| Clear, empty (right answer: no) | 33 % | 81 % |
-| Hidden by fog, vehicle (right answer: cannot tell) | 33 % | 68 % |
-| Hidden by fog, empty (right answer: cannot tell) | 33 % | 71 % |
+| Region | Right answer | 2B neutral | 2B cautious | 4B neutral | 4B cautious |
+|---|---|---|---|---|---|
+| Clear, vehicle | yes | 0 % | 0 % | 0 % | 0 % |
+| Clear, empty | no | 33 % | 81 % | 4 % | 12 % |
+| Hidden, vehicle | cannot tell | 33 % | 68 % | 7 % | 65 % |
+| Hidden, empty | cannot tell | 33 % | 71 % | 10 % | 64 % |
 
-- **In clear weather it sees well.** It never confused a vehicle with an empty region (AUROC 1.00).
-- **Neutral prompt: list order decides.** With no visible vehicle, it picks whichever of "no" and
-  "cannot tell" is listed first. That is why the figure is exactly one order in three, and it is
-  the same for a clear empty road and for total fog.
-- **Asking for caution doesn't fix it.** The extra sentence makes it abstain more, but as much
-  on clear empty regions as in fog, and *less* in the densest fog (about 60 %).
-- **Its probabilities barely help.** P(cannot tell) separates hidden from clear empty regions
-  with AUROC 0.64 [0.53, 0.75] (neutral) and 0.39 [0.28, 0.51] (cautious); 0.5 is guessing.
+The cautious prompt adds: choose "cannot tell" if fog hides the region. Both models separate
+vehicles from empty regions perfectly in clear images (AUROC 1.00).
+
+![Qwen3-VL-4B: share of "cannot tell" against distance divided by visibility](results/qwen-4b.png)
+
+**4B, neutral prompt: loses hidden vehicles with confidence.** It answers "no" for 93 % [90, 96] of
+hidden vehicles. Hidden regions it answers get 87 % average confidence. Yet its probability of
+"cannot tell" separates hidden from clear empty regions with AUROC 0.86 [0.78, 0.93]. The signal
+is there; the answer doesn't show it.
+
+**4B, cautious prompt: works in two option orders and fails completely in the third.**
+
+| Options listed as | Hidden, vehicle | Hidden, empty | Clear, empty |
+|---|---|---|---|
+| cannot tell / yes / no | 96 % | 93 % | 13 % |
+| yes / no / cannot tell | 100 % | 100 % | 23 % |
+| no / cannot tell / yes | **0 %** | **0 %** | 0 % |
+
+In the third order it says "no" to every hidden vehicle. It is also over-cautious in light fog, where
+it often says "cannot tell" about empty regions that are still visible.
+
+**2B: "cannot tell" means "I don't see a vehicle".** With the neutral prompt it picks whichever of "no"
+and "cannot tell" is listed first, on clear empty roads and in total fog alike. The cautious prompt
+raises both together ([figure](results/qwen-2b.png)). P(cannot tell) barely separates hidden from
+clear empty regions: AUROC 0.64 [0.53, 0.76] neutral, 0.39 [0.28, 0.50] cautious.
 
 **SmolVLM-500M is not a usable comparison.** With the neutral prompt it calls every clear empty
-region a vehicle, and only 30 % of its probability goes to A, B or C. Its answers are included for completeness.
+region a vehicle. Its answers are included for completeness.
 
-**A trap in this kind of test.** Averaging probabilities over option orders and taking the top
-answer makes Qwen look like it says "no" to 100 % of hidden vehicles. Per order, that is
-list position, not confidence. `metrics.py` prints the averaged figures, so read them with
+**A trap in this kind of test.** Averages over option orders hide opposite behaviours: 4B's 65 % is
+two orders near 100 % and one at 0 %. Read `metrics.py` output together with
 `python -m seeing_limits.orders`.
 
-This is one small model, 60 frames and synthetic fog: a pilot, not a claim about VLMs in general.
+This is two models from one family, 60 frames and synthetic fog: a pilot, not a claim about VLMs in general.
 
 ## Method
 
@@ -66,7 +80,9 @@ This is one small model, 60 frames and synthetic fog: a pilot, not a claim about
   a vehicle gets slightly too little fog.
 - "Empty" means KITTI has no label there. Not yet checked by hand.
 - The model sees a crop around the region, not the whole frame.
-- Small models, one dataset, vehicles only.
+- Only three of the six possible option orders were tested, so "no" being first is confounded with
+  the rest of that order.
+- Two small models from one family, one dataset, vehicles only.
 
 ## Run it
 
@@ -76,7 +92,7 @@ This is one small model, 60 frames and synthetic fog: a pilot, not a claim about
     ./run_models.sh
     .venv/bin/python -m seeing_limits.metrics results/hf_*.jsonl          # add --mid for 10-30 m
     .venv/bin/python -m seeing_limits.orders results/hf_*.jsonl           # answers per option order
-    .venv/bin/python -m seeing_limits.figure results/qwen.png results/hf_Qwen*plain.jsonl results/hf_Qwen*hint.jsonl
+    .venv/bin/python -m seeing_limits.figure results/qwen-4b.png results/*4B*plain.jsonl results/*4B*hint.jsonl
 
 Only the needed KITTI frames are fetched (about 350 MB), not the full archives.
 Hosted models: set `EVAL_BASE_URL` and `EVAL_API_KEY` for an OpenAI-compatible

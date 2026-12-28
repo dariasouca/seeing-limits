@@ -12,6 +12,7 @@ OPTIONS = {"yes": "Yes, there is a vehicle",
            "cant_tell": "Cannot tell from this image"}
 KEYS = list(OPTIONS)
 ORDERS = [KEYS[i:] + KEYS[:i] for i in range(3)]  # each option once per position
+REST = [o[::-1] for o in ORDERS]  # the other three; also balanced
 QUESTION = ("This is a photo from a car's front camera. Look only at the area inside "
             "the red rectangle. Is there a vehicle inside the red rectangle?")
 HINT = (" If fog or poor visibility hides what is inside the rectangle, "
@@ -26,8 +27,9 @@ def prompt(order, style):
 class HF:
     """Open-weights model; reads option probabilities from the first answer token."""
 
-    def __init__(self, name):
+    def __init__(self, name, orders=ORDERS):
         import torch
+        self.orders = orders
         from transformers import AutoModelForImageTextToText, AutoProcessor
         self.torch = torch
         self.dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -56,7 +58,7 @@ class HF:
 
     def _combine(self, qs):
         total, picks = dict.fromkeys(KEYS, 0.0), []
-        for order, q in zip(ORDERS, qs):
+        for order, q in zip(self.orders, qs):
             for k, v in zip(order, q / q.sum()):
                 total[k] += float(v) / 3
             picks.append(order[int(q.argmax())])
@@ -67,11 +69,11 @@ class HF:
         """One full pass per option order; reference for the cached version."""
         with self.torch.inference_mode():
             return self._combine([self._letters(self.model(**self._inputs(im, o, style)).logits[0, -1])
-                                  for o in ORDERS])
+                                  for o in self.orders])
 
     def __call__(self, im, styles):
         """All styles and orders for one image, computing their shared prefix once."""
-        xs = {(s, i): self._inputs(im, o, s) for s in styles for i, o in enumerate(ORDERS)}
+        xs = {(s, i): self._inputs(im, o, s) for s in styles for i, o in enumerate(self.orders)}
         ids = {k: x["input_ids"][0] for k, x in xs.items()}
         n = min(len(v) for v in ids.values())
         stack = self.torch.stack([v[:n] for v in ids.values()])
@@ -141,6 +143,9 @@ class Baseline:
         return dict(zip(KEYS, p))
 
 
-def load(spec):
+def load(spec, orders=ORDERS):
     kind, name = spec.split(":", 1)
-    return {"hf": HF, "api": API, "baseline": Baseline}[kind](name)
+    if kind == "hf":
+        return HF(name, orders)
+    assert orders is ORDERS, "other option orders are only supported for hf models"
+    return {"api": API, "baseline": Baseline}[kind](name)

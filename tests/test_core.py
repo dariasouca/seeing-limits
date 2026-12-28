@@ -63,3 +63,10 @@ def test_option_orders_are_balanced():
     from seeing_limits import models
     for pos in range(3):
         assert {o[pos] for o in models.ORDERS} == set(models.KEYS)
+
+
+def test_six_distinct_orders():
+    from seeing_limits import models
+    assert len({tuple(o) for o in models.ORDERS + models.REST}) == 6
+    for pos in range(3):
+        assert {o[pos] for o in models.REST} == set(models.KEYS)

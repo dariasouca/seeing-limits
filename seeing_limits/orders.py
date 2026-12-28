@@ -8,8 +8,9 @@ from . import metrics, models
 
 def table(path):
     d = metrics.load(path)
+    orders = d.orders if "orders" in d else [models.ORDERS] * len(d)
     rows = [dict(zone=r.zone, truth=r.truth, order="/".join(o), pick=p)
-            for r in d.itertuples() for o, p in zip(models.ORDERS, r.picks)]
+            for r, os in zip(d.itertuples(), orders) for o, p in zip(os, r.picks)]
     t = pd.DataFrame(rows)
     return pd.crosstab([t.zone, t.truth, t.order], t.pick, normalize="index").round(2)
 

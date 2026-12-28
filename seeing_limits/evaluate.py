@@ -21,16 +21,20 @@ def main():
     a.add_argument("--styles", nargs="+", default=["plain", "hint"])
     a.add_argument("--limit", type=int)
     a.add_argument("--shard", default="0/1", help="i/n, to run n processes side by side")
+    a.add_argument("--rest", action="store_true",
+                   help="the other three option orders, on clear and hidden regions only")
     a.add_argument("--out-dir", type=Path, default=RESULTS)
     a = a.parse_args()
     a.out_dir.mkdir(parents=True, exist_ok=True)
     slug = re.sub(r"[^A-Za-z0-9.-]+", "_", a.model)
-    outs = {s: a.out_dir / f"{slug}__{s}.jsonl" for s in a.styles}
+    outs = {s: a.out_dir / f"{slug}__{s}{'-rest' if a.rest else ''}.jsonl" for s in a.styles}
     done = {s: {json.loads(l)["image"] for l in p.open()} if p.exists() else set() for s, p in outs.items()}
-    rows = [r for r in items.load()[:a.limit] if any(r["image"] not in done[s] for s in a.styles)]
+    rows = [r for r in items.load()[:a.limit]
+            if not a.rest or r["visibility"] is None or r["ratio"] > 1.5]
+    rows = [r for r in rows if any(r["image"] not in done[s] for s in a.styles)]
     i, n = map(int, a.shard.split("/"))
     rows = rows[i::n]
-    m = models.load(a.model)
+    m = models.load(a.model, models.REST if a.rest else models.ORDERS)
     t = time.time()
     for i, r in enumerate(rows, 1):
         todo = [s for s in a.styles if r["image"] not in done[s]]
@@ -39,6 +43,8 @@ def main():
         else:
             res = m(Image.open(items.OUT / r["image"]).convert("RGB"), todo)
         for s in todo:
+            if a.rest:
+                res[s]["orders"] = models.REST
             with outs[s].open("a") as f:
                 f.write(json.dumps(r | {"model": a.model, "style": s} | res[s]) + "\n")
         if i % 60 == 0 and not isinstance(m, models.Baseline):

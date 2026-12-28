@@ -8,4 +8,5 @@ One JSON line per image and prompt style. All files are complete: 720 lines, 258
 - `*freetext`: replies without an answer list, on clear and hidden regions only. `said` holds one reply per prompt;
   the prompts are in `seeing_limits/freetext.py`.
 - `*wordings`, `*long`, `*followup`: eleven other free-text wordings, on 91 regions at 10 m visibility and in clear images.
+- `*confirm`: three wordings on new scenes, 262 lines, planned in `confirm_plan.md`. The seven dropped regions are listed there.
 - `qwen-2b.png`, `qwen-4b.png`: "cannot tell" rate against fog, per model.

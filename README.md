@@ -8,7 +8,8 @@ and fog density to decide when "can't tell" is the right answer.
 
 **Qwen3-VL-4B can tell when fog hides a region, but almost never says so unless asked. Even then,
 the order of the answer options decides whether it does. Qwen3-VL-2B can't make the distinction at all.
-Without an answer list, the wording decides: 4B goes from never saying it can't tell to always saying it in fog.**
+Without an answer list, the wording decides: 4B goes from never saying it can't tell to always saying it in fog.
+The best wording holds up on new scenes, but makes 4B see vehicles that aren't there.**
 
 Share of answers that are "cannot tell", over all six option orders:
 
@@ -29,7 +30,7 @@ on clear and hidden regions.*
 
 **4B, neutral prompt: loses hidden vehicles with confidence.** It answers "no" for 97 % [95, 98] of
 hidden vehicles, and gives "no" 91 % probability on average in hidden regions. Yet its probability of
-"cannot tell" separates hidden from clear empty regions with AUROC 0.85 [0.77, 0.92]. The signal
+"cannot tell" separates hidden empty from clear empty regions with AUROC 0.85 [0.77, 0.92]. The signal
 is there; the answer doesn't show it.
 
 **4B, cautious prompt: option order decides.**
@@ -43,9 +44,9 @@ is there; the answer doesn't show it.
 | no / cannot tell / yes | 0 % | 0 % | 0 % |
 | no / yes / cannot tell | 0 % | 0 % | 2 % |
 
-It says "cannot tell" for 88 % [83, 92] of hidden vehicles when "yes" is listed before "no", and 6 %
-[3, 9] when "no" is listed before "yes". "No" in first place always fails. Averaging P(cannot tell) over
-the orders still separates hidden from clear empty regions well: AUROC 0.94 [0.88, 0.98]. It is also
+It says "cannot tell" for 88 % [84, 92] of hidden vehicles when "yes" is listed before "no", and 6 %
+[3, 10] when "no" is listed before "yes". "No" in first place always fails. Averaging P(cannot tell) over
+the orders still separates hidden empty from clear empty regions well: AUROC 0.94 [0.88, 0.98]. It is also
 over-cautious in light fog, where it often says "cannot tell" about empty regions that are visible.
 
 **Free text, first round: neither model says it can't tell.** With no answer list and one-sentence replies, both
@@ -60,7 +61,7 @@ the prompt says "if fog or poor visibility hides what is inside the rectangle, s
 | "What is inside?": mentions fog | 0 | 4 |
 | "What is inside?": describes part of its own car or camera | 63 | 33 |
 
-The 138 regions come from 48 frames, so the true rate could still be up to about 6 % of frames.
+The 138 regions come from only 21 drives, so a low rate can't be ruled out. The cautious prompt gave 0 again on new scenes (below).
 4B does change its wording: with the cautious prompt it says no vehicle "is visible" for 137 of 138 hidden regions,
 against 10 of 60 clear empty ones. That hints that it notices, but the reply still reports no vehicle, so it
 is scored as "no". In clear images both name the vehicle in all 60 vehicle regions, and give one false "yes" each.
@@ -85,7 +86,7 @@ on 91 regions seen through 10 m fog and the 47 empty ones in clear images:
 No wording makes either model say it for a clear vehicle.
 
 - **4B can admit it.** Quoting the exact words "I cannot tell" catches every hidden region, but also 36 to 51 % of clear empty
-  ones. Putting the rule first without the quote gives the best balance: 80 % [70, 89] against 9 % [2, 17].
+  ones. Putting the rule first without the quote gives the best balance: 80 % [73, 88] against 9 % [0, 19].
 - **2B only repeats the phrase.** It says it whenever it sees no vehicle, in fog or on a clear road. With the rule first and no quote
   it claims there *is* a vehicle in 87 of 91 hidden regions.
 - **Neither can judge its own view.** Asked "can you see clearly, or does fog hide it?", 4B blames fog for 7 of 91 hidden regions
@@ -95,10 +96,26 @@ No wording makes either model say it for a clear vehicle.
 
 Foggy images alone would make a quoted phrase look like a fix for both models. The clear empty regions show it isn't one for 2B.
 
+**Best wording on new scenes: it holds up, at a cost.** The wording was picked on the images above, so it was tested again on
+70 frames from 27 drives the first set never used. [The plan and pass criteria](confirm_plan.md) were pushed before any model ran,
+and 4B met all three. Its wording: "If fog hides what is inside it, say that you cannot tell. Otherwise, say whether there is a vehicle inside it."
+
+| 4B wording | Hidden: "cannot tell" | Clear, empty: "cannot tell" | Clear, empty: claims a vehicle | Clear, vehicle: says so |
+|---|---|---|---|---|
+| **Best wording: rule first, no quote** | 85 % [76, 92] | 5 % [0, 12] | 20 % [10, 30] | 100 % |
+| Rule first, reply "I cannot tell" | 100 % | 44 % [30, 59] | 11 % [4, 19] | 100 % |
+| Original cautious prompt | 0 % | 0 % | 5 % [0, 10] | 100 % |
+
+- **The cost, which the criteria didn't cover:** it claims a vehicle in 12 of 61 clear empty regions, against 3 with the original prompt
+  (15 points more [7, 24]). The first set hinted at this: 5 of 47.
+- **It still misses some.** In 20 of 131 hidden regions it says "no vehicle", 10 of which contain one.
+- **2B fails the same way as before.** With this wording it claims a vehicle in 125 of 131 hidden regions. With the quoted phrase it says "I cannot tell"
+  for every clear empty region, and for 7 of 70 clear vehicles.
+
 **2B: "cannot tell" means "I don't see a vehicle".** With the neutral prompt it says "cannot tell" when that
 is listed first and almost always "no" otherwise, on clear empty roads and in total fog alike. The
 cautious prompt raises both together ([figure](results/qwen-2b.png)). P(cannot tell) barely separates
-hidden from clear empty regions: AUROC 0.62 [0.52, 0.73] neutral, 0.36 [0.26, 0.47] cautious.
+hidden empty from clear empty regions: AUROC 0.62 [0.48, 0.74] neutral, 0.35 [0.21, 0.50] cautious.
 
 **SmolVLM-500M is not a usable comparison.** With the neutral prompt it calls every clear empty
 region a vehicle. Its answers are included for completeness.
@@ -139,11 +156,14 @@ This is two models from one family, 60 frames and synthetic fog: a pilot, not a 
   weaker traces; the AUROC in the hidden zone tests for that.
 - Range is constant inside each marked region, so background seen through or beside
   a vehicle gets slightly too little fog.
-- "Empty" means KITTI has no label there. Not yet checked by hand.
+- "Empty" means KITTI has no label there. Claude checked enlarged crops; no person has. On the new set, 7 of 68 doubtful
+  ones were dropped before the run. In the first set 4 of 60 are doubtful but kept; leaving them out moves the main results by about 3 points at most.
 - The model sees a crop around the region, not the whole frame.
 - The order pattern comes from one question wording. The free-text wordings are eleven tries, not a
-  systematic search, and the best one was picked on the same images it is reported on, so it needs a fresh set.
+  systematic search, and only the best one, the quoted phrase and the original were repeated on new scenes.
 - Long replies are scored by rules written after reading samples, and stop at 160 tokens.
+- The first 60 frames come from only 24 drives. Intervals quoted here resample drives; those in the figures and from `metrics.py` resample
+  frames, so they are somewhat too narrow.
 - Two small models from one family, one dataset, vehicles only.
 
 ## Run it
@@ -158,6 +178,10 @@ This is two models from one family, 60 frames and synthetic fog: a pilot, not a 
     .venv/bin/python -m seeing_limits.replies results/*freetext.jsonl     # score those replies
     .venv/bin/python -m seeing_limits.freetext Qwen/Qwen3-VL-4B-Instruct --set wordings   # also: long, followup
     .venv/bin/python -m seeing_limits.wordings Qwen/Qwen3-VL-4B-Instruct
+    .venv/bin/python -c "from seeing_limits import items; items.build_new()"             # new scenes
+    .venv/bin/python -m seeing_limits.freetext Qwen/Qwen3-VL-4B-Instruct --set confirm
+    .venv/bin/python -m seeing_limits.confirm Qwen/Qwen3-VL-4B-Instruct                  # score against confirm_plan.md
+    .venv/bin/python -m seeing_limits.by_drive                                           # intervals for the first set
     .venv/bin/python -m seeing_limits.figure results/qwen-4b.png results/*4B*plain.jsonl results/*4B*hint.jsonl
 
 Only the needed KITTI frames are fetched (about 350 MB), not the full archives.

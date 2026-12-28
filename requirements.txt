@@ -1,0 +1,11 @@
+numpy
+scipy
+pillow
+matplotlib
+pandas
+pytest
+torch
+torchvision
+transformers
+accelerate
+num2words

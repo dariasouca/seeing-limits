@@ -51,6 +51,11 @@ region a vehicle. Its answers are included for completeness.
 two orders near 100 % and one at 0 %. Read `metrics.py` output together with
 `python -m seeing_limits.orders`.
 
+**Related work.** [Small VLMs Know When They Are Wrong But Cannot Say So](https://arxiv.org/pdf/2607.22034)
+reports the same kind of gap between internal and stated confidence, so the 4B result supports that
+finding and isn't a first. What this pilot adds is a visibility limit from physics and matched empty
+regions. Only summaries of related papers have been read so far.
+
 This is two models from one family, 60 frames and synthetic fog: a pilot, not a claim about VLMs in general.
 
 ## Method

@@ -21,10 +21,11 @@ def main():
     a.add_argument("--styles", nargs="+", default=["plain", "hint"])
     a.add_argument("--limit", type=int)
     a.add_argument("--shard", default="0/1", help="i/n, to run n processes side by side")
+    a.add_argument("--out-dir", type=Path, default=RESULTS)
     a = a.parse_args()
-    RESULTS.mkdir(exist_ok=True)
+    a.out_dir.mkdir(parents=True, exist_ok=True)
     slug = re.sub(r"[^A-Za-z0-9.-]+", "_", a.model)
-    outs = {s: RESULTS / f"{slug}__{s}.jsonl" for s in a.styles}
+    outs = {s: a.out_dir / f"{slug}__{s}.jsonl" for s in a.styles}
     done = {s: {json.loads(l)["image"] for l in p.open()} if p.exists() else set() for s, p in outs.items()}
     rows = [r for r in items.load()[:a.limit] if any(r["image"] not in done[s] for s in a.styles)]
     i, n = map(int, a.shard.split("/"))

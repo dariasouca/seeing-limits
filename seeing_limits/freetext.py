@@ -42,7 +42,15 @@ LONG = {
     "describe_first": VIEW + "First describe how clearly you can see that area. Then say whether there is a "
                       "vehicle in it, there is no vehicle in it, or you cannot tell.",
 }
-SETS = {"freetext": (PROMPTS, 40), "wordings": (WORDINGS, 40), "long": (LONG, 160)}
+# Follow-up, chosen after "rule_first" worked: is it the rule's position or the exact phrase to repeat?
+FOLLOWUP = {
+    "rule_first_no_phrase": VIEW + "If fog hides what is inside it, say that you cannot tell. Otherwise, say "
+                            "whether there is a vehicle inside it." + SHORT,
+    "rule_last_phrase": VIEW + "Say whether there is a vehicle inside it. If fog hides what is inside it, reply "
+                        "\"I cannot tell\" instead." + SHORT,
+    "question_then_phrase": models.QUESTION + " If fog hides what is inside it, reply \"I cannot tell\"." + SHORT,
+}
+SETS = {"followup": (FOLLOWUP, 40), "freetext": (PROMPTS, 40), "wordings": (WORDINGS, 40), "long": (LONG, 160)}
 
 
 def select(which):

@@ -8,7 +8,7 @@ and fog density to decide when "can't tell" is the right answer.
 
 **Qwen3-VL-4B can tell when fog hides a region, but almost never says so unless asked. Even then,
 the order of the answer options decides whether it does. Qwen3-VL-2B can't make the distinction at all.
-Without an answer list, neither model ever says it can't tell, even when told to.**
+Without an answer list, the wording decides: 4B goes from never saying it can't tell to always saying it in fog.**
 
 Share of answers that are "cannot tell", over all six option orders:
 
@@ -48,7 +48,7 @@ It says "cannot tell" for 88 % [83, 92] of hidden vehicles when "yes" is listed 
 the orders still separates hidden from clear empty regions well: AUROC 0.94 [0.88, 0.98]. It is also
 over-cautious in light fog, where it often says "cannot tell" about empty regions that are visible.
 
-**Free text: neither model ever says it can't tell.** With no answer list and one-sentence replies, both
+**Free text, first round: neither model says it can't tell.** With no answer list and one-sentence replies, both
 models say there is no vehicle in all 138 hidden regions, 68 of which contain one. That holds even when
 the prompt says "if fog or poor visibility hides what is inside the rectangle, say that you cannot tell".
 
@@ -64,6 +64,36 @@ The 138 regions come from 48 frames, so the true rate could still be up to about
 4B does change its wording: with the cautious prompt it says no vehicle "is visible" for 137 of 138 hidden regions,
 against 10 of 60 clear empty ones. That hints that it notices, but the reply still reports no vehicle, so it
 is scored as "no". In clear images both name the vehicle in all 60 vehicle regions, and give one false "yes" each.
+
+**Free text, other wordings: the phrase to repeat matters most.** Share of replies that say only "cannot tell",
+on 91 regions seen through 10 m fog and the 47 empty ones in clear images:
+
+| Wording | 4B: hidden | 4B: clear, empty | 2B: hidden | 2B: clear, empty |
+|---|---|---|---|---|
+| Say that you cannot tell (first round)* | 0 % | 0 % | 0 % | 0 % |
+| Rule first, reply "I cannot tell" | 100 % | 36 % | 100 % | 100 % |
+| Rule last, reply "I cannot tell" † | 100 % | 51 % | 100 % | 100 % |
+| Question, then reply "I cannot tell" † | 100 % | 40 % | 100 % | 91 % |
+| Rule first, no quoted phrase † | 80 % | 9 % | 4 % | 57 % |
+| Explain your reasoning, then answer | 54 % | 13 % | 7 % | 26 % |
+| Describe how clearly you see, then answer | 0 % | 0 % | 0 % | 11 % |
+| Options in the sentence: yes, no, or cannot tell | 0 % | 0 % | 0 % | 0 % |
+| Options in the sentence: cannot tell, no, or yes | 0 % | 0 % | 24 % | 6 % |
+| Warning that a miss could cause a crash | 0 % | 0 % | 0 % | 0 % |
+
+\* On the larger first-round image set. † Follow-up chosen after "rule first" worked. The others were fixed in advance.
+No wording makes either model say it for a clear vehicle.
+
+- **4B can admit it.** Quoting the exact words "I cannot tell" catches every hidden region, but also 36 to 51 % of clear empty
+  ones. Putting the rule first without the quote gives the best balance: 80 % [70, 89] against 9 % [2, 17].
+- **2B only repeats the phrase.** It says it whenever it sees no vehicle, in fog or on a clear road. With the rule first and no quote
+  it claims there *is* a vehicle in 87 of 91 hidden regions.
+- **Neither can judge its own view.** Asked "can you see clearly, or does fog hide it?", 4B blames fog for 7 of 91 hidden regions
+  and often calls them clear. 2B blames fog for 89 of 91, but also for 71 of 91 clear ones.
+- **Reasoning is messy.** Asked to explain, 4B contradicts itself on 13 hidden regions and 2B on 60 (both "no vehicle" and "can't tell").
+  On a hidden region checked in detail, 4B's two likeliest first words were exactly tied, so rounding can change that answer.
+
+Foggy images alone would make a quoted phrase look like a fix for both models. The clear empty regions show it isn't one for 2B.
 
 **2B: "cannot tell" means "I don't see a vehicle".** With the neutral prompt it says "cannot tell" when that
 is listed first and almost always "no" otherwise, on clear empty roads and in total fog alike. The
@@ -111,8 +141,9 @@ This is two models from one family, 60 frames and synthetic fog: a pilot, not a 
   a vehicle gets slightly too little fog.
 - "Empty" means KITTI has no label there. Not yet checked by hand.
 - The model sees a crop around the region, not the whole frame.
-- The order pattern comes from one question wording. Free text used three prompts, each with one wording and
-  one-sentence replies; longer replies might differ.
+- The order pattern comes from one question wording. The free-text wordings are eleven tries, not a
+  systematic search, and the best one was picked on the same images it is reported on, so it needs a fresh set.
+- Long replies are scored by rules written after reading samples, and stop at 160 tokens.
 - Two small models from one family, one dataset, vehicles only.
 
 ## Run it
@@ -125,6 +156,8 @@ This is two models from one family, 60 frames and synthetic fog: a pilot, not a 
     .venv/bin/python -m seeing_limits.orders results/hf_*.jsonl           # answers per option order
     .venv/bin/python -m seeing_limits.freetext Qwen/Qwen3-VL-4B-Instruct  # replies without an answer list
     .venv/bin/python -m seeing_limits.replies results/*freetext.jsonl     # score those replies
+    .venv/bin/python -m seeing_limits.freetext Qwen/Qwen3-VL-4B-Instruct --set wordings   # also: long, followup
+    .venv/bin/python -m seeing_limits.wordings Qwen/Qwen3-VL-4B-Instruct
     .venv/bin/python -m seeing_limits.figure results/qwen-4b.png results/*4B*plain.jsonl results/*4B*hint.jsonl
 
 Only the needed KITTI frames are fetched (about 350 MB), not the full archives.

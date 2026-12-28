@@ -80,3 +80,15 @@ def test_free_text_verdicts():
                        ("No, I can’t see inside the rectangle.", "cannot tell"),
                        ("It is unclear.", "cannot tell")):
         assert verdict(text) == want, text
+
+
+def test_long_reply_verdicts():
+    from seeing_limits.wordings import verdict
+    for text, want in (
+            ("There is no evidence of a vehicle. It is not possible to determine if a vehicle is present.", "cannot tell"),
+            ("I cannot tell if there is a vehicle, the area is empty. Answer: No, there is no vehicle.", "contradicts itself"),
+            ("It is blurry. Answer: No, I cannot tell.", "cannot tell"),
+            ("It is difficult to determine the exact nature of the bush. There is no vehicle in it.", "no"),
+            ("It is clear that there is a vehicle in it, a dark car.", "yes"),
+            ("Cannot tell.", "cannot tell"), ("There is a vehicle inside the red rectangle.", "yes")):
+        assert verdict(text) == want, text

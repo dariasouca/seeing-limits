@@ -92,3 +92,13 @@ def test_long_reply_verdicts():
             ("It is clear that there is a vehicle in it, a dark car.", "yes"),
             ("Cannot tell.", "cannot tell"), ("There is a vehicle inside the red rectangle.", "yes")):
         assert verdict(text) == want, text
+
+
+def test_group_bootstrap_rate():
+    import pandas as pd
+    import numpy as np
+    from seeing_limits.confirm import rate
+    g = pd.Series(np.repeat(range(20), 5))
+    hit = g < 10  # whole groups agree, so there are really 20 observations, not 100
+    p, lo, hi = rate(hit, g >= 0, g)
+    assert p == 0.5 and 0.2 < lo < 0.35 and 0.65 < hi < 0.8

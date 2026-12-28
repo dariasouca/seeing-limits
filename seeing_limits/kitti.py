@@ -83,6 +83,17 @@ def member(archive, name):
     return p.read_bytes()
 
 
+def drives():
+    """Recording and position in it for each frame: neighbouring frames of one drive look alike."""
+    rows = member("devkit_object.zip", "mapping/train_mapping.txt").decode().splitlines()
+    order = member("devkit_object.zip", "mapping/train_rand.txt").decode().replace("\n", " ").split(",")
+    out = {}
+    for n, i in enumerate(order):
+        _, drive, frame = rows[int(i) - 1].split()
+        out[f"{n:06d}"] = (drive, int(frame))
+    return out
+
+
 def labels(fid):
     out = []
     for line in member("data_object_label_2.zip", f"training/label_2/{fid}.txt").decode().splitlines():

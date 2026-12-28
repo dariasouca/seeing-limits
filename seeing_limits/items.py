@@ -17,6 +17,7 @@ VEHICLES = {"Car", "Van", "Truck", "Tram"}
 VISIBILITIES = [None, 200, 80, 40, 20, 10]
 BINS = [(8, 15), (15, 25), (25, 40), (40, 60)]
 OUT = kitti.DATA / "items"
+NEW = kitti.DATA / "items_new"
 SIDE = 448
 
 
@@ -76,21 +77,24 @@ def flatten(dense, box, dist):
     return dense * (1 - m) + dist * m
 
 
-def build(per_bin=10, seed=0, max_frames=2000):
+def build(per_bin=10, seed=0, max_frames=2000, out=OUT, bins=BINS, visibilities=VISIBILITIES, allowed=None):
+    """allowed(fid, chosen) can refuse a frame, given the frames chosen so far."""
     rng = np.random.default_rng(seed)
-    OUT.mkdir(parents=True, exist_ok=True)
-    need = {b: per_bin for b in BINS}
+    out.mkdir(parents=True, exist_ok=True)
+    need = {b: per_bin for b in bins}
     rows = []
     for n in rng.permutation(7481)[:max_frames]:
         if not any(need.values()):
             break
         fid = f"{n:06d}"
+        if allowed and not allowed(fid, list(dict.fromkeys(r["frame"] for r in rows))):
+            continue
         labs = kitti.labels(fid)
         cands = []
         for l in labs:
             x0, y0, x1, y1 = l["box"]
             d = float(np.linalg.norm(l["xyz"]))
-            b = next((b for b in BINS if b[0] <= d < b[1]), None)
+            b = next((b for b in bins if b[0] <= d < b[1]), None)
             if (l["cls"] in VEHICLES and l["occ"] == 0 and l["trunc"] == 0 and b and need[b]
                     and y1 - y0 >= 18 and x1 - x0 < 350
                     and not any(o is not l and overlaps(l["box"], o["box"], 0) for o in labs)):
@@ -110,20 +114,37 @@ def build(per_bin=10, seed=0, max_frames=2000):
             continue
         dense = kitti.dense_range(sparse, rgb)
         need[b] -= 1
-        for v in VISIBILITIES:
+        for v in visibilities:
             for truth, box, dist in (("yes", l["box"], r), ("no", *neg)):
                 foggy = fog.add_fog(rgb, flatten(dense, box, dist), v, seed=int(n))
                 name = f"{fid}_{truth}_{v or 'clear'}.png"
-                crop(foggy, box).save(OUT / name)
+                crop(foggy, box).save(out / name)
                 rows.append(dict(item=f"{fid}_{truth}", frame=fid, truth=truth,
                                  image=name, distance=round(dist, 2), visibility=v,
                                  ratio=round(dist / v, 4) if v else 0.0,
                                  transmission=round(float(fog.transmission(dist, v)), 5),
                                  height_px=round(box[3] - box[1], 1)))
         print(f"{fid} {l['cls']} {r:.0f} m, still needed {list(need.values())}", flush=True)
-    (OUT / "manifest.json").write_text(json.dumps(rows, indent=1))
+    (out / "manifest.json").write_text(json.dumps(rows, indent=1))
     return rows
 
 
-def load():
-    return json.loads((OUT / "manifest.json").read_text())
+def build_new(per_bin=30, seed=1, cap=6, gap=50):
+    """Confirmation set: only drives the first set never used, at most `cap` frames per drive, `gap` frames apart."""
+    drive = kitti.drives()
+    used = {drive[r["frame"]][0] for r in load()}
+
+    def allowed(fid, chosen):
+        d, t = drive[fid]
+        same = [drive[c][1] for c in chosen if drive[c][0] == d]
+        return d not in used and len(same) < cap and all(abs(t - s) >= gap for s in same)
+
+    # From 15 m, because nearer regions are not fully hidden at 10 m visibility.
+    rows = build(per_bin, seed, 7481, NEW, BINS[1:], [None, 10], allowed)
+    rows = [r | {"drive": drive[r["frame"]][0]} for r in rows]
+    (NEW / "manifest.json").write_text(json.dumps(rows, indent=1))
+    return rows
+
+
+def load(folder=OUT):
+    return json.loads((folder / "manifest.json").read_text())

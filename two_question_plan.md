@@ -25,3 +25,8 @@ but never for choosing among these questions. The two-question answer works for 
 5. Clear empty regions: fewer claimed vehicles than with the single question, with the interval for the difference below 0.
 
 All six first questions and both models are reported whatever happens.
+
+## Added after looking at the light-fog images, still before any model ran
+
+Vehicles in light fog are recognisable in the samples looked at, but some empty regions (shade, plain surfaces) look almost uniformly grey.
+"Cannot tell" is a fair answer there, so criterion 2 is harsh on them. The criteria stay as they are; light-fog empty regions are also reported separately.

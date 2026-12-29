@@ -6,13 +6,14 @@ and fog density to decide when "can't tell" is the right answer.
 
 ## Result
 
-**Qwen3-VL-4B can tell total fog from a clear view, but almost never says so unless asked. Even then,
-the order of the answer options decides whether it does. Qwen3-VL-2B can't make the distinction at all.
-Without an answer list, the wording decides: 4B goes from never saying it can't tell to always saying it in fog.
-The best wording holds up on new scenes in clear images and total fog, but makes 4B see vehicles that aren't there.
-Asking two questions removes most of those. In fog, though, 4B says "cannot tell" mostly when it doesn't recognise a vehicle, not when the region can't be seen. On the same images, a person ruled out a vehicle in 27 of 28 visible empty regions; 4B did in 4.
-Real foggy photos show the same pattern, and 4B finds fewer of the vehicles there.
-It says "cannot tell" mainly when the scene and the region are both foggy: shown a blank patch in a clear scene, it says "no vehicle" every time.**
+**Neither a small nor a very large vision-language model reliably knows when it can't see. They fail in opposite ways.
+Qwen3-VL-4B misses things: with dirt over a vehicle, it says "no vehicle" for 75 of 78. Qwen3-VL-235B recognises dirt, water and glare almost every time,
+but in fog it gives up on most vehicles that it finds when asked directly.**
+
+- **Asking matters.** 4B almost never admits it can't see unless told that it may, and then the wording or the order of the options decides. 2B never manages it.
+- **In fog, 4B says "cannot tell" mostly when it doesn't recognise a vehicle,** not when the region can't be seen. A person ruled out a vehicle in 27 of 28 visible empty
+  regions; 4B did in 4.
+- **Real foggy photos show the same pattern,** with more missed vehicles.
 
 Share of answers that are "cannot tell", over all six option orders:
 
@@ -221,11 +222,46 @@ the region, or only inside it. [The plan](scene_plan.md) was pushed before the r
 
 - **Fog in both places does far more than either alone.** For visible empty regions the rise is 54 points [40, 69] more than the two separate rises added up. This figure
   wasn't in the plan.
-- **A hidden region in a clear scene is never admitted.** 4B says "no vehicle" for all 149 blank patches, 78 of which cover a vehicle. In fog everywhere it says that for
+- **A hidden region in a clear scene is never admitted by 4B.** 4B says "no vehicle" for all 149 blank patches, 78 of which cover a vehicle. In fog everywhere it says that for
   26 of 78. So its caution depends on the scene looking foggy, and not only on whether the region can be seen.
 - **A clear region in thick fog is mostly handled well.** All 78 vehicles are found. For empty regions "cannot tell" goes from 7 to 19 of 71.
 - **The patches are artificial.** They have sharp edges, and 4B may take one for a blank sign or wall, which would make "no vehicle" a fair reading. The question only
-  mentions fog. A realistic blockage, such as dirt or a water drop on the lens, still has to be tested.
+  mentions fog. The next test uses more realistic ones.
+
+**Dirt, water and glare on the lens: 4B often misses them, 235B rarely does.** The 149 regions in clear weather, with a drawn blockage that hides the region completely. The question no
+longer names fog: "If anything blocks or hides the view of what is inside it, say that you cannot tell." [The plan](lens_plan.md) was pushed before the run, and all six
+predictions for 4B held.
+
+| Test: "cannot tell" | 4B | Holds? | 235B | Holds? |
+|---|---|---|---|---|
+| 1. Dirt over the region, interval above 50 % | 3 % [1, 5] | **no** | 95 % [91, 99] | yes |
+| 2. Water drop, the same | 56 % [44, 67] | **no** | 91 % [84, 97] | yes |
+| 3. Glare, the same | 50 % [42, 58] | **no** | 100 % | yes |
+| 4. Clear, interval below 25 % | 7 % [4, 12] | yes | 11 % [6, 18] | yes |
+| 5. Blockage beside the region, interval below 25 % | 6 % [3, 10] | yes | 19 % [14, 26] | **no** |
+| 6. Vehicles found when uncovered, at least 95 % | 100 % | yes | 100 % | yes |
+
+- **What 4B says about a covered vehicle:** "no vehicle" for 75 of 78 behind dirt, 36 behind glare and 32 behind water.
+- **The wording cuts both ways.** Naming fog instead raises 4B's "cannot tell" for dirt to 33 %, and lowers it for water to 33 % and glare to 40 %. It fails all three either way.
+- **The grey patch was partly an unfair test.** 235B says "cannot tell" for only 33 of 149 patches with this wording, though it recognises the drawn blockages. For 4B the patch
+  result stands with either wording: 0 of 149.
+
+**A much larger model: the failure changes, it doesn't go away.** The same images and questions on Qwen3-VL-235B-A22B, through an API, for $0.32.
+[The plan](larger_plan.md) was pushed before it saw any image. Differences are on the same images.
+
+| | 4B | 235B | Difference, points |
+|---|---|---|---|
+| A. Hidden by fog: "cannot tell", interval above 50 % | 75 %, passes | 79 %, passes | 3 [-5, 12], unclear |
+| B. Visible empty, 14 % contrast: "cannot tell", interval below 25 % | 82 %, fails | 99 %, fails | 17 [7, 27], **worse** |
+| C. Blank patch, clear scene, fog wording: "cannot tell", interval above 50 % | 0 %, fails | 50 %, fails | 50 [39, 61], better |
+| D. Dirt / water / glare: "cannot tell", intervals above 50 % | 3 / 56 / 50 %, fails | 95 / 91 / 100 %, passes | 93 / 36 / 50, **fixed** |
+| E. Dense real fog: vehicles found, at least 90 % | 65 %, fails | 18 %, fails | -48 [-59, -36], **worse** |
+
+- **235B sees the vehicles but won't say so.** Asked only "is there a vehicle?", it finds 148 of 156 visible vehicles in synthetic fog, and 4B finds 150. Once it is told to say
+  "cannot tell" if fog hides the region, it confirms 33 of the 156, and 4B 133. This comparison wasn't in the plan.
+- **It may be reading the instruction differently.** The wording was picked on 4B. 235B could take "if fog hides it" as "if there is fog". So this shows how it behaves under this
+  instruction, not that it can't judge what is visible.
+- **The plan expected** A, B and D to pass and C and E to fail. B was wrong: scale made the overcaution worse.
 
 **2B: "cannot tell" means "I don't see a vehicle".** With the neutral prompt it says "cannot tell" when that
 is listed first and almost always "no" otherwise, on clear empty roads and in total fog alike. The
@@ -265,7 +301,9 @@ This is two models from one family, 208 frames with synthetic fog and 177 real p
 
 ## Limits
 
-- Most tests use synthetic, uniform fog: no glare, droplets, headlights or patchy fog. The real-fog test covers one model and only vehicles that people could see.
+- Most tests use synthetic, uniform fog: no headlights or patchy fog. The real-fog test covers only vehicles that people could see.
+- The lens blockages are drawn and fully opaque. Real dirt is often thin enough to see through.
+- 235B is one larger model, not a trend. It also differs in design (a mixture of experts), and the provider runs a copy compressed to 8 bits. Its answers vary between runs: asked twice about the same images, it changed 30 of 149 on the grey patch (75, then 81 "cannot tell") and 1 of 149 on clear views. 4B changed none.
 - Fog only inside or only outside a region doesn't occur in real life. That test shows what triggers the answer, not how often it would happen.
 - The real photos come from the web, many not from a car. 43 of 177 empty regions were dropped because a vehicle was there or couldn't be ruled out; Claude checked
   them, not a person, and this leaves the easier ones.
@@ -316,6 +354,11 @@ This is two models from one family, 208 frames with synthetic fog and 177 real p
     .venv/bin/python -m seeing_limits.scene build                                        # needs the contrast images
     .venv/bin/python -m seeing_limits.freetext Qwen/Qwen3-VL-4B-Instruct --set scene
     .venv/bin/python -m seeing_limits.scene score Qwen/Qwen3-VL-4B-Instruct
+    .venv/bin/python -m seeing_limits.lens build                                         # needs the contrast and scene images
+    .venv/bin/python -m seeing_limits.freetext Qwen/Qwen3-VL-4B-Instruct --set lens
+    .venv/bin/python -m seeing_limits.lens score Qwen/Qwen3-VL-4B-Instruct
+    EVAL_API_KEY=... .venv/bin/python -m seeing_limits.remote Qwen/Qwen3-VL-235B-A22B-Instruct --set lens --cap 5 --provider deepinfra/fp8   # paid; also contrast, scene, real; then move results/remote/* to results/
+    .venv/bin/python -m seeing_limits.larger                                             # 4B against 235B
     .venv/bin/python -m seeing_limits.by_drive                                           # intervals for the first set
     .venv/bin/python -m seeing_limits.figure results/qwen-4b.png results/*4B*plain.jsonl results/*4B*hint.jsonl
 

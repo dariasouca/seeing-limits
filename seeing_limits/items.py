@@ -13,11 +13,13 @@ from scipy import ndimage
 
 from . import fog, kitti
 
+TARGETS = [0.3, 1.5, 3, 7, 14]  # percent contrast left in the region
 VEHICLES = {"Car", "Van", "Truck", "Tram"}
 VISIBILITIES = [None, 200, 80, 40, 20, 10]
 BINS = [(8, 15), (15, 25), (25, 40), (40, 60)]
 OUT = kitti.DATA / "items"
 NEW = kitti.DATA / "items_new"
+CONTRAST = kitti.DATA / "items_contrast"
 NEW_LIGHT = kitti.DATA / "items_new_light"  # the same regions, with light fog as well
 SIDE = 448
 
@@ -78,8 +80,12 @@ def flatten(dense, box, dist):
     return dense * (1 - m) + dist * m
 
 
-def build(per_bin=10, seed=0, max_frames=2000, out=OUT, bins=BINS, visibilities=VISIBILITIES, allowed=None):
-    """allowed(fid, chosen) can refuse a frame, given the frames chosen so far."""
+def build(per_bin=10, seed=0, max_frames=2000, out=OUT, bins=BINS, visibilities=VISIBILITIES, allowed=None,
+          targets=None, min_contrast=20):
+    """allowed(fid, chosen) can refuse a frame, given the frames chosen so far.
+
+    With `targets`, each region gets its own fog, set to leave those contrasts, and plain regions are skipped.
+    """
     rng = np.random.default_rng(seed)
     out.mkdir(parents=True, exist_ok=True)
     need = {b: per_bin for b in bins}
@@ -113,18 +119,24 @@ def build(per_bin=10, seed=0, max_frames=2000, out=OUT, bins=BINS, visibilities=
         neg = find_negative(l["box"], r, labs, sparse, rng)
         if neg is None:
             continue
+        if targets and min(fog.box_contrast(rgb, l["box"]), fog.box_contrast(rgb, neg[0])) < min_contrast:
+            continue
         dense = kitti.dense_range(sparse, rgb)
         need[b] -= 1
-        for v in visibilities:
+        for level in [None, *targets] if targets else visibilities:
             for truth, box, dist in (("yes", l["box"], r), ("no", *neg)):
+                v = fog.visibility_for_contrast(rgb, box, dist, level) if targets and level else level
                 foggy = fog.add_fog(rgb, flatten(dense, box, dist), v, seed=int(n))
-                name = f"{fid}_{truth}_{v or 'clear'}.png"
+                name = f"{fid}_{truth}_{level or 'clear'}.png"
                 crop(foggy, box).save(out / name)
                 rows.append(dict(item=f"{fid}_{truth}", frame=fid, truth=truth,
                                  image=name, distance=round(dist, 2), visibility=v,
                                  ratio=round(dist / v, 4) if v else 0.0,
                                  transmission=round(float(fog.transmission(dist, v)), 5),
                                  height_px=round(box[3] - box[1], 1)))
+                if targets:
+                    c = fog.box_contrast(rgb, box, float(fog.transmission(dist, v)))
+                    rows[-1] |= dict(level=level, contrast=round(c, 3))
         print(f"{fid} {l['cls']} {r:.0f} m, still needed {list(need.values())}", flush=True)
     (out / "manifest.json").write_text(json.dumps(rows, indent=1))
     return rows
@@ -144,6 +156,22 @@ def build_new(per_bin=30, seed=1, cap=6, gap=50, out=NEW, visibilities=(None, 10
     rows = build(per_bin, seed, 7481, out, BINS[1:], visibilities, allowed)
     rows = [r | {"drive": drive[r["frame"]][0]} for r in rows]
     (out / "manifest.json").write_text(json.dumps(rows, indent=1))
+    return rows
+
+
+def build_contrast(per_bin=40, seed=2, cap=6, gap=50):
+    """Contrast test: frames never used before and at least `gap` recording frames from any that were."""
+    drive = kitti.drives()
+    before = {r["frame"] for r in load()} | {r["frame"] for r in load(NEW)}
+
+    def allowed(fid, chosen):
+        d, t = drive[fid]
+        near = [drive[c][1] for c in [*before, *chosen] if drive[c][0] == d]
+        return sum(drive[c][0] == d for c in chosen) < cap and all(abs(t - s) >= gap for s in near)
+
+    rows = build(per_bin, seed, 7481, CONTRAST, BINS, None, allowed, TARGETS)
+    rows = [r | {"drive": drive[r["frame"]][0]} for r in rows]
+    (CONTRAST / "manifest.json").write_text(json.dumps(rows, indent=1))
     return rows
 
 

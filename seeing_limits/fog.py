@@ -30,6 +30,22 @@ def to_srgb(l):
     return np.where(l <= 0.0031308, l * 12.92, 1.055 * l ** (1 / 2.4) - 0.055)
 
 
+def box_contrast(rgb8, box, t=1.0, airlight=0.65):
+    """Percent RMS contrast (spread / mean) of linear luminance inside a box, without noise, if a share t gets through."""
+    x0, y0, x1, y1 = [int(round(v)) for v in box]
+    lum = to_linear(rgb8[max(y0, 0):y1, max(x0, 0):x1] / 255.0) @ [0.2126, 0.7152, 0.0722]
+    return 100 * t * lum.std() / (t * lum.mean() + airlight * (1 - t))
+
+
+def visibility_for_contrast(rgb8, box, dist, target, airlight=0.65):
+    """Fog visibility in metres that leaves `target` percent contrast in a box at this distance."""
+    lo, hi = 0.0, 1.0  # contrast grows with t
+    for _ in range(60):
+        t = (lo + hi) / 2
+        lo, hi = (t, hi) if box_contrast(rgb8, box, t, airlight) < target else (lo, t)
+    return float(K * dist / -np.log(t))
+
+
 def add_fog(rgb8, range_m, visibility, airlight=0.65, noise=2.0, seed=0):
     """rgb8: HxWx3 uint8, range_m: HxW metres. noise: sensor noise, 8-bit levels.
 

@@ -113,3 +113,16 @@ def test_two_question_rules():
                              ("plain_or_detail", "plain", True), ("name_it", "Cannot tell.", True),
                              ("name_it", "A hedge is inside the red rectangle.", False)):
         assert says_hidden(gate, text) == want, (gate, text)
+
+
+def test_fog_reaches_target_contrast():
+    rgb = np.random.default_rng(0).integers(20, 200, (60, 80, 3)).astype(np.uint8)
+    box = (10, 10, 60, 50)
+    for target in (0.3, 3, 14):
+        v = fog.visibility_for_contrast(rgb, box, 30, target)
+        assert abs(fog.box_contrast(rgb, box, float(fog.transmission(30, v))) - target) < 0.01
+
+
+def test_contrast_crossing():
+    from seeing_limits.contrast import crossing
+    assert abs(crossing([1, 4], [1, 0]) - 2) < 1e-9 and crossing([1, 4], [0.2, 0]) is None

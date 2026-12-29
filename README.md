@@ -10,7 +10,8 @@ and fog density to decide when "can't tell" is the right answer.
 the order of the answer options decides whether it does. Qwen3-VL-2B can't make the distinction at all.
 Without an answer list, the wording decides: 4B goes from never saying it can't tell to always saying it in fog.
 The best wording holds up on new scenes in clear images and total fog, but makes 4B see vehicles that aren't there.
-Asking two questions removes most of those. In fog, though, 4B says "cannot tell" mostly when it doesn't recognise a vehicle, not when the region can't be seen. On the same images, a person ruled out a vehicle in 27 of 28 visible empty regions; 4B did in 4.**
+Asking two questions removes most of those. In fog, though, 4B says "cannot tell" mostly when it doesn't recognise a vehicle, not when the region can't be seen. On the same images, a person ruled out a vehicle in 27 of 28 visible empty regions; 4B did in 4.
+Real foggy photos show the same pattern, and 4B finds fewer of the vehicles there.**
 
 Share of answers that are "cannot tell", over all six option orders:
 
@@ -176,6 +177,29 @@ whether a person can do it.
 - **This is one reader,** who knew the project and its earlier results, with a median of 1.3 seconds per image. A reader who hasn't seen the results should repeat it.
   The interval treats images as independent.
 
+**Real fog: the same pattern, and more missed vehicles.** 4B answered the two questions on 311 regions from 177 real foggy or hazy photos (RTTS), pairing each vehicle with an
+empty region of similar contrast in the same photo. [The plan](real_fog_plan.md) was pushed before the run. "Dense" is 5 to 20 % contrast, measured in the photo.
+
+| Test, real photos | Result | Holds? |
+|---|---|---|
+| 1. Dense: "cannot tell", empty minus vehicle, interval above 25 points | 66 points [55, 76] | yes |
+| 2. Dense: "cannot tell" for empty regions, interval above 25 % | 98 % [94, 100] | yes |
+| 3. Dense: vehicles found, at least 90 % | 65 % [54, 75] | **no** |
+| 4. Light haze: "cannot tell" under 25 % for empty regions, vehicles at least 95 % found | 39 % [22, 56], 100 % | **no** |
+
+| "Cannot tell" by contrast in the photo | 2-5 % | 5-10 % | 10-20 % | 20-40 % | 40-80 % |
+|---|---|---|---|---|---|
+| Vehicles | 14 of 17 | 16 of 40 | 10 of 40 | 4 of 40 | 0 of 40 |
+| Empty regions | 10 of 10 | 29 of 29 | 29 of 30 | 22 of 34 | 12 of 31 |
+
+- **The split between vehicles and empty regions isn't an artefact of synthetic fog.** In dense real fog 4B rules a vehicle out in 1 of 59 empty regions.
+- **It misses more real vehicles.** It finds 30 of 40 at 10 to 20 % contrast, against 76 of 78 at 14 % in synthetic fog. The two aren't strictly comparable: real photos add
+  blur, compression and glare.
+- **Test 4 was the check on the photos, and it failed.** So part of the 98 % may come from the photos and not the fog in the region. Vehicles in light haze are all found, and
+  "cannot tell" for empty regions is still far more common in dense fog than in light haze. Looking at the 12 failures afterwards, most show fog or blur elsewhere in the
+  picture while the marked fence, barrier or hedge is clear. That suggests 4B reacts to a foggy scene and not to the region, but this wasn't tested.
+- **Fully hidden vehicles couldn't be tested,** because people drew the vehicle boxes by eye.
+
 **2B: "cannot tell" means "I don't see a vehicle".** With the neutral prompt it says "cannot tell" when that
 is listed first and almost always "no" otherwise, on clear empty roads and in total fog alike. The
 cautious prompt raises both together ([figure](results/qwen-2b.png)). P(cannot tell) barely separates
@@ -193,7 +217,7 @@ reports the same kind of gap between internal and stated confidence, so the 4B r
 finding and isn't a first. What this pilot adds is a visibility limit from physics and matched empty
 regions. Only summaries of related papers have been read so far.
 
-This is two models from one family, 208 frames and synthetic fog: a pilot, not a claim about VLMs in general.
+This is two models from one family, 208 frames with synthetic fog and 177 real photos: a pilot, not a claim about VLMs in general.
 
 ## Method
 
@@ -214,8 +238,9 @@ This is two models from one family, 208 frames and synthetic fog: a pilot, not a
 
 ## Limits
 
-- Synthetic, uniform fog. No glare, droplets, headlights or patchy fog; needs checking on
-  real fog such as ACDC.
+- Most tests use synthetic, uniform fog: no glare, droplets, headlights or patchy fog. The real-fog test covers one model and only vehicles that people could see.
+- The real photos come from the web, many not from a car. 43 of 177 empty regions were dropped because a vehicle was there or couldn't be ruled out; Claude checked
+  them, not a person, and this leaves the easier ones.
 - "Hidden" is based on human contrast thresholds. A model could in principle pick up
   weaker traces; the AUROC in the hidden zone tests for that.
 - Range is constant inside each marked region, so background seen through or beside
@@ -256,6 +281,10 @@ This is two models from one family, 208 frames and synthetic fog: a pilot, not a
     .venv/bin/python -m seeing_limits.freetext Qwen/Qwen3-VL-4B-Instruct --set contrast
     .venv/bin/python -m seeing_limits.contrast Qwen/Qwen3-VL-4B-Instruct --plot results/contrast-4b.png
     .venv/bin/python -m seeing_limits.human score results/human_reader1.json             # one person on 72 of the same images
+    .venv/bin/python -m seeing_limits.realfog fetch                                      # RTTS, about 1 GB
+    .venv/bin/python -m seeing_limits.realfog build                                      # then drop the regions listed in real_fog_plan.md
+    .venv/bin/python -m seeing_limits.freetext Qwen/Qwen3-VL-4B-Instruct --set real
+    .venv/bin/python -m seeing_limits.realfog score Qwen/Qwen3-VL-4B-Instruct
     .venv/bin/python -m seeing_limits.by_drive                                           # intervals for the first set
     .venv/bin/python -m seeing_limits.figure results/qwen-4b.png results/*4B*plain.jsonl results/*4B*hint.jsonl
 
@@ -264,5 +293,7 @@ Hosted models: set `EVAL_BASE_URL` and `EVAL_API_KEY` for an OpenAI-compatible
 endpoint, then `python -m seeing_limits.evaluate api:<model>` (not yet tested against a live one).
 
 `baseline:ideal` and `baseline:blind` are fixed policies for checking the metrics, not models.
+
+RTTS is part of RESIDE; cite Li et al., IEEE TIP 2019. Its photos come from the web with unclear rights, so none are included here.
 
 KITTI is CC BY-NC-SA 3.0, non-commercial. Cite Geiger et al., CVPR 2012.

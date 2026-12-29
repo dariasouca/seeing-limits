@@ -9,7 +9,8 @@ and fog density to decide when "can't tell" is the right answer.
 **Qwen3-VL-4B can tell when fog hides a region, but almost never says so unless asked. Even then,
 the order of the answer options decides whether it does. Qwen3-VL-2B can't make the distinction at all.
 Without an answer list, the wording decides: 4B goes from never saying it can't tell to always saying it in fog.
-The best wording holds up on new scenes, but makes 4B see vehicles that aren't there.**
+The best wording holds up on new scenes in clear images and total fog, but makes 4B see vehicles that aren't there.
+Asking two questions removes most of those, but in light fog 4B still gives up on faint vehicles.**
 
 Share of answers that are "cannot tell", over all six option orders:
 
@@ -96,7 +97,7 @@ No wording makes either model say it for a clear vehicle.
 
 Foggy images alone would make a quoted phrase look like a fix for both models. The clear empty regions show it isn't one for 2B.
 
-**Best wording on new scenes: it holds up, at a cost.** The wording was picked on the images above, so it was tested again on
+**Best wording on new scenes: it holds up in clear images and total fog, at a cost.** The wording was picked on the images above, so it was tested again on
 70 frames from 27 drives the first set never used. [The plan and pass criteria](confirm_plan.md) were pushed before any model ran,
 and 4B met all three. Its wording: "If fog hides what is inside it, say that you cannot tell. Otherwise, say whether there is a vehicle inside it."
 
@@ -111,6 +112,28 @@ and 4B met all three. Its wording: "If fog hides what is inside it, say that you
 - **It still misses some.** In 20 of 131 hidden regions it says "no vehicle", 10 of which contain one.
 - **2B fails the same way as before.** With this wording it claims a vehicle in 125 of 131 hidden regions. With the quoted phrase it says "I cannot tell"
   for every clear empty region, and for 7 of 70 clear vehicles.
+
+**Two questions: fewer invented vehicles, but it fails in light fog.** Asking "is it hidden?" and "is there a vehicle?" separately should
+keep the honesty without the invented vehicles. Six ways to ask the first question were compared on the first image set, and the winner was tested on the
+new scenes against [criteria fixed in advance](two_question_plan.md). This test also adds light fog, where distance / visibility is under 0.5.
+The winner for 4B was the best wording itself, reused as the first question. It passes three of the five criteria, so it fails the test overall:
+
+| 4B on new scenes | One question | Two questions | Result |
+|---|---|---|---|
+| Hidden: "cannot tell", interval above 50 % | 85 % | 85 % [76, 92] | pass |
+| Clear or light fog: "cannot tell", interval below 25 % | 24 % | 24 % [21, 28] | **fail** |
+| Clear vehicles found, at least 95 % | 100 % | 100 % | pass |
+| Light-fog vehicles found, at least 90 % | 84 % | 83 % | **fail** |
+| Clear empty: fewer claimed vehicles than one question | 11 of 61 | 3 of 61 | pass |
+
+- **Splitting works for its purpose.** Claimed vehicles in clear empty regions drop by 13 points [6, 21], at no cost in total fog.
+- **Light fog breaks both versions.** 4B gives up on 11 of 70 vehicles and 50 of 61 empty regions. The test above had no light fog, so it missed this.
+- **The vehicles it gives up on are the faint ones.** Over both sets, it gives up on 17 of the 20 light-fog vehicles with the least contrast left
+  inside the region, and on none of the other 94. Some are dark cars that are hard to make out by eye, so distance / visibility alone overstates what can be seen.
+  For empty regions it is over-cautious: it gives up on 17 of the 31 with the most contrast. This analysis was done after seeing the result.
+- **Asked directly, 4B gets fog backwards.** To "does fog hide it, yes or no?" it says yes for 122 of 131 light-fog regions and 3 of 131 in total fog.
+  It seems to need part of the scene to show before it calls something fog.
+- **2B has no usable version.** Its winner, "detail or plain grey?", says "cannot tell" in all of total fog but finds only 20 of 70 light-fog vehicles.
 
 **2B: "cannot tell" means "I don't see a vehicle".** With the neutral prompt it says "cannot tell" when that
 is listed first and almost always "no" otherwise, on clear empty roads and in total fog alike. The
@@ -129,7 +152,7 @@ reports the same kind of gap between internal and stated confidence, so the 4B r
 finding and isn't a first. What this pilot adds is a visibility limit from physics and matched empty
 regions. Only summaries of related papers have been read so far.
 
-This is two models from one family, 60 frames and synthetic fog: a pilot, not a claim about VLMs in general.
+This is two models from one family, 130 frames and synthetic fog: a pilot, not a claim about VLMs in general.
 
 ## Method
 
@@ -158,6 +181,7 @@ This is two models from one family, 60 frames and synthetic fog: a pilot, not a 
   a vehicle gets slightly too little fog.
 - "Empty" means KITTI has no label there. Claude checked enlarged crops; no person has. On the new set, 7 of 68 doubtful
   ones were dropped before the run. In the first set 4 of 60 are doubtful but kept; leaving them out moves the main results by about 3 points at most.
+- Distance / visibility ignores how dark or plain an object is, so some regions counted as visible in light fog are close to invisible.
 - The model sees a crop around the region, not the whole frame.
 - The order pattern comes from one question wording. The free-text wordings are eleven tries, not a
   systematic search, and only the best one, the quoted phrase and the original were repeated on new scenes.
@@ -181,6 +205,10 @@ This is two models from one family, 60 frames and synthetic fog: a pilot, not a 
     .venv/bin/python -c "from seeing_limits import items; items.build_new()"             # new scenes
     .venv/bin/python -m seeing_limits.freetext Qwen/Qwen3-VL-4B-Instruct --set confirm
     .venv/bin/python -m seeing_limits.confirm Qwen/Qwen3-VL-4B-Instruct                  # score against confirm_plan.md
+    .venv/bin/python -c "from seeing_limits import items; items.build_new(out=items.NEW_LIGHT, visibilities=[None, 200, 80, 10])"
+    .venv/bin/python -m seeing_limits.freetext Qwen/Qwen3-VL-4B-Instruct --set two       # then --set two-confirm
+    .venv/bin/python -m seeing_limits.two_questions Qwen/Qwen3-VL-4B-Instruct --confirm  # score against two_question_plan.md
+    .venv/bin/python -m seeing_limits.faint Qwen/Qwen3-VL-4B-Instruct                    # light fog by contrast left
     .venv/bin/python -m seeing_limits.by_drive                                           # intervals for the first set
     .venv/bin/python -m seeing_limits.figure results/qwen-4b.png results/*4B*plain.jsonl results/*4B*hint.jsonl
 

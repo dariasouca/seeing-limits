@@ -9,4 +9,6 @@ One JSON line per image and prompt style. All files are complete: 720 lines, 258
   the prompts are in `seeing_limits/freetext.py`.
 - `*wordings`, `*long`, `*followup`: eleven other free-text wordings, on 91 regions at 10 m visibility and in clear images.
 - `*confirm`: three wordings on new scenes, 262 lines, planned in `confirm_plan.md`. The seven dropped regions are listed there.
+- `*two`, `*two-confirm`: six visibility questions and the vehicle question, in clear, light and total fog. 273 lines on the first set,
+  393 on the new scenes, planned in `two_question_plan.md`.
 - `qwen-2b.png`, `qwen-4b.png`: "cannot tell" rate against fog, per model.

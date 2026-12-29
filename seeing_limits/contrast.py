@@ -13,8 +13,8 @@ from .wordings import verdict
 from .evaluate import RESULTS
 
 
-def load(model):
-    d = pd.read_json(RESULTS / f"hf_{model.replace('/', '_')}__contrast.jsonl", lines=True, dtype={"frame": str})
+def load(model, which="contrast"):
+    d = pd.read_json(RESULTS / f"hf_{model.replace('/', '_')}__{which}.jsonl", lines=True, dtype={"frame": str})
     assert not d.image.duplicated().any()
     d["one"] = d.said.map(lambda r: verdict(r["best_wording"]))
     d["two"] = d.said.map(lambda r: verdict(r["vehicle"])).mask(

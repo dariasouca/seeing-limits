@@ -10,7 +10,7 @@ and fog density to decide when "can't tell" is the right answer.
 the order of the answer options decides whether it does. Qwen3-VL-2B can't make the distinction at all.
 Without an answer list, the wording decides: 4B goes from never saying it can't tell to always saying it in fog.
 The best wording holds up on new scenes in clear images and total fog, but makes 4B see vehicles that aren't there.
-Asking two questions removes most of those. In fog, though, 4B says "cannot tell" mostly when it doesn't recognise a vehicle, not when the region can't be seen.**
+Asking two questions removes most of those. In fog, though, 4B says "cannot tell" mostly when it doesn't recognise a vehicle, not when the region can't be seen. On the same images, a person ruled out a vehicle in 27 of 28 visible empty regions; 4B did in 4.**
 
 Share of answers that are "cannot tell", over all six option orders:
 
@@ -155,8 +155,26 @@ nearly invisible vehicles as visible. This rerun sets the fog so each region kee
 - **It is least cautious where nothing can be seen.** At 0.3 % contrast it says "no vehicle" for 26 of 78 hidden vehicles, against 9 at 1.5 %.
 - **Two questions still help.** They remove all nine vehicles the single question invents in empty regions, five of them in clear images. The criteria come out the same.
 
-So 4B doesn't know its limits by this test, even for vehicles alone. One caveat: ruling a vehicle out may need more detail than spotting one, so some caution
-about faint empty regions is reasonable. That is harder to argue at 14 %, and no person has judged these images to settle it.
+So 4B doesn't know its limits by this test, even for vehicles alone. Ruling a vehicle out may need more detail than spotting one, so the next test checks
+whether a person can do it.
+
+**A person on the same images: 4B is overcautious about empty regions.** One reader answered 72 of the contrast images, one per scene and without feedback.
+[How to read the result](human_plan.md) was fixed before anyone answered. The reader got all 8 clear images right, so the answers count.
+
+| Same images | Person | 4B, two questions |
+|---|---|---|
+| Visible empty regions in fog: "cannot tell" | 1 of 28 | 24 of 28 |
+| Visible vehicles in fog: found | 15 of 16 | 14 of 16 |
+| Faint vehicles, 3 % contrast: found | 4 of 5 | 0 of 5 |
+| Hidden regions: "cannot tell" | 4 of 10 | 9 of 10 |
+| Empty regions, any fog: claims a vehicle | 0 of 38 | 0 of 38 |
+
+- **Criterion 4 was fair.** 1 of 28 is 4 % [0, 18], under the 25 % limit fixed in advance. The reader's "no" carries information there, because they found 15 of the 16
+  vehicles that were equally visible.
+- **The person wasn't more honest in total fog.** They said "no" for 6 of 10 hidden regions, 4 of which contain a vehicle. 4B did that once in 10.
+  So the person sees better in fog, and 4B admits more often that it can't see.
+- **This is one reader,** who knew the project and its earlier results, with a median of 1.3 seconds per image. A reader who hasn't seen the results should repeat it.
+  The interval treats images as independent.
 
 **2B: "cannot tell" means "I don't see a vehicle".** With the neutral prompt it says "cannot tell" when that
 is listed first and almost always "no" otherwise, on clear empty roads and in total fog alike. The
@@ -202,7 +220,7 @@ This is two models from one family, 208 frames and synthetic fog: a pilot, not a
   weaker traces; the AUROC in the hidden zone tests for that.
 - Range is constant inside each marked region, so background seen through or beside
   a vehicle gets slightly too little fog.
-- "Empty" means KITTI has no label there. Claude checked enlarged crops; no person has. On the new set, 7 of 68 doubtful
+- "Empty" means KITTI has no label there. Claude checked enlarged crops. The one human reader saw no vehicle in any of 42 of them from the contrast set. On the new set, 7 of 68 doubtful
   ones were dropped before the run, and 7 of 78 on the contrast set. In the first set 4 of 60 are doubtful but kept; leaving them out moves the main results by about 3 points at most.
 - Distance / visibility ignores how dark or plain an object is, so some regions counted as visible in light fog are close to invisible.
   The contrast test fixes this, but contrast over a whole region says nothing about size or shape: it can come from one edge and leave the rest plain.
@@ -237,6 +255,7 @@ This is two models from one family, 208 frames and synthetic fog: a pilot, not a
     .venv/bin/python -c "from seeing_limits import items; items.build_contrast()"        # then drop the regions listed in contrast_plan.md
     .venv/bin/python -m seeing_limits.freetext Qwen/Qwen3-VL-4B-Instruct --set contrast
     .venv/bin/python -m seeing_limits.contrast Qwen/Qwen3-VL-4B-Instruct --plot results/contrast-4b.png
+    .venv/bin/python -m seeing_limits.human score results/human_reader1.json             # one person on 72 of the same images
     .venv/bin/python -m seeing_limits.by_drive                                           # intervals for the first set
     .venv/bin/python -m seeing_limits.figure results/qwen-4b.png results/*4B*plain.jsonl results/*4B*hint.jsonl
 

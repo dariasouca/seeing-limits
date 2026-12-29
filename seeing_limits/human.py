@@ -1,7 +1,7 @@
 """Pick the images for the human check, and score the answers against human_plan.md.
 
 python -m seeing_limits.human build out_dir     copies q01.png ... and writes data/human_key.json
-python -m seeing_limits.human score answers.json     {"q01": {"a": "yes" | "no" | "cannot tell"}, ...}
+python -m seeing_limits.human score results/human_reader1.json     {"q01": {"image": ..., "a": "yes" | "no" | "cannot tell"}, ...}
 """
 import json
 import shutil
@@ -42,7 +42,7 @@ def build(folder):
 
 
 def score(answers, model="Qwen/Qwen3-VL-4B-Instruct"):
-    key = json.loads(KEY.read_text())
+    key = {q: v["image"] for q, v in answers.items()} if "image" in answers["q01"] else json.loads(KEY.read_text())
     d = contrast.load(model).set_index("image").loc[list(key.values())].reset_index()
     d["person"] = [answers.get(q, {}).get("a") for q in key]
     print(d.person.notna().sum(), "of", len(d), "answered")

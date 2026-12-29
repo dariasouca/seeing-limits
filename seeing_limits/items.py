@@ -21,6 +21,7 @@ OUT = kitti.DATA / "items"
 NEW = kitti.DATA / "items_new"
 CONTRAST = kitti.DATA / "items_contrast"
 NEW_LIGHT = kitti.DATA / "items_new_light"  # the same regions, with light fog as well
+REAL = kitti.DATA / "items_real"  # real fog, built by realfog.py
 SIDE = 448
 
 

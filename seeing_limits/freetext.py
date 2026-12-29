@@ -66,7 +66,7 @@ GATES = {
 TWO = GATES | {"vehicle": PROMPTS["neutral"]}
 # Contrast test; see contrast_plan.md.
 PAIR = {"best_wording": GATES["best_wording"], "vehicle": PROMPTS["neutral"]}
-SETS = {"contrast": (PAIR, 40), "two": (TWO, 40), "two-confirm": (TWO, 40), "confirm": (CONFIRM, 40), "followup": (FOLLOWUP, 40), "freetext": (PROMPTS, 40), "wordings": (WORDINGS, 40), "long": (LONG, 160)}
+SETS = {"contrast": (PAIR, 40), "real": (PAIR, 40), "two": (TWO, 40), "two-confirm": (TWO, 40), "confirm": (CONFIRM, 40), "followup": (FOLLOWUP, 40), "freetext": (PROMPTS, 40), "wordings": (WORDINGS, 40), "long": (LONG, 160)}
 
 
 def with_light_fog(rows):
@@ -80,13 +80,13 @@ def with_light_fog(rows):
 
 
 def folder(which):
-    return {"confirm": items.NEW, "contrast": items.CONTRAST, "two-confirm": items.NEW_LIGHT}.get(which, items.OUT)
+    return {"confirm": items.NEW, "contrast": items.CONTRAST, "real": items.REAL, "two-confirm": items.NEW_LIGHT}.get(which, items.OUT)
 
 
 def select(which):
     """First round: every clear and hidden image. Later sets: each region that 10 m fog hides, and its clear view."""
-    if which == "contrast":
-        return [r for r in items.load(items.CONTRAST) if not r.get("dropped")]
+    if which in ("contrast", "real"):
+        return [r for r in items.load(folder(which)) if not r.get("dropped")]
     if which == "two":
         return with_light_fog(items.load())
     if which == "two-confirm":

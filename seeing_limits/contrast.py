@@ -1,6 +1,6 @@
 """Score the contrast test against contrast_plan.md.
 
-python -m seeing_limits.contrast Qwen/Qwen3-VL-4B-Instruct
+python -m seeing_limits.contrast Qwen/Qwen3-VL-4B-Instruct [--plot out.png]
 """
 import sys
 
@@ -58,12 +58,66 @@ def check(d, a):
             ("4 visible empty in fog: cannot tell, interval below 25 %", pc(c4), c4[2] < 0.25)]
 
 
+def switch_interval(d, a, truth, n=1000, seed=0):
+    """95 % interval of the switch point from resampling drives. Not part of the plan."""
+    rng, g = np.random.default_rng(seed), [q for _, q in d.groupby("drive")]
+    s = [switch(pd.concat([g[i] for i in rng.integers(0, len(g), len(g))]), a, truth) for _ in range(n)]
+    s = [x for x in s if x is not None]
+    return np.percentile(s, [2.5, 97.5]) if len(s) == n else None
+
+
+def plot(d, out, a="two"):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    ink, muted = "#191919", "#666666"
+    plt.rcParams.update({"font.size": 11, "text.color": ink, "axes.labelcolor": muted, "xtick.color": muted,
+                         "ytick.color": muted})
+    fig, ax = plt.subplots(figsize=(8.6, 4.6))
+    ax.axvspan(.2, .5, color="#ececec", lw=0, zorder=0)
+    ax.axvspan(.5, 5, color="#f7f7f7", lw=0, zorder=0)
+    for x, t in ((.21, "hidden"), (.53, "faint"), (5.3, "visible")):
+        ax.text(x, 1.06, t, color=muted)
+    levels, clear = [.3, 1.5, 3, 7, 14], 40
+    for truth, label, c, dy in (("no", "Empty region", "#f47230", .06), ("yes", "Vehicle in region", "#257de0", .06)):
+        r = np.array([rate(d[a] == "cannot tell", (d.truth == truth) & np.isclose(d.level, l), d.drive)
+                      for l in levels + [100]])
+        ax.fill_between(levels, r[:-1, 1], r[:-1, 2], color=c, alpha=.15, lw=0)
+        ax.plot(levels, r[:-1, 0], "-o", color=c, lw=2, ms=8, label=label)
+        ax.plot([clear], r[-1:, 0], "o", color=c, ms=8)
+        ax.vlines(clear, r[-1, 1], r[-1, 2], color=c, lw=2)
+        ax.text(14.9, r[-2, 0] + dy, f"{100 * r[-2, 0]:.0f} %", color=ink, ha="left", va="center")
+    ax.set_xscale("log")
+    ax.set_xticks(levels + [clear], ["0.3 %", "1.5 %", "3 %", "7 %", "14 %", "clear"])
+    ax.minorticks_off()
+    ax.set_xlim(.2, 60)
+    ax.set_ylim(-.03, 1.14)
+    ax.set_yticks([0, .25, .5, .75, 1], ["0 %", "25 %", "50 %", "75 %", "100 %"])
+    ax.set_xlabel("Contrast left in the region")
+    ax.set_ylabel('Answers that are "cannot tell"')
+    ax.grid(axis="y", color="#e0e0e0", lw=.8)
+    ax.set_axisbelow(True)
+    for s in ("top", "right", "left"):
+        ax.spines[s].set_visible(False)
+    ax.tick_params(length=0)
+    h, l = ax.get_legend_handles_labels()
+    fig.legend(h, l, loc="lower center", ncol=2, frameon=False)
+    fig.tight_layout(rect=(0, .07, 1, 1))
+    fig.savefig(out, dpi=200)
+
+
 if __name__ == "__main__":
-    for model in sys.argv[1:]:
+    args = sys.argv[1:]
+    if "--plot" in args:
+        i = args.index("--plot")
+        plot(load(args[0]), args[i + 1])
+        args = args[:i]
+    for model in args:
         d = load(model)
         print(model, d.frame.nunique(), "frames,", d.drive.nunique(), "drives,", len(d), "images")
         for a in ("two", "one"):
             print("\n" + a + " question(s). Level 100 = clear\n", table(d, a).to_string())
             for name, value, ok in check(d, a):
                 print("PASS" if ok else "FAIL", name, value)
+            print("vehicle switch, 95 % interval:", switch_interval(d, a, "yes"))
             print("switch for empty regions:", switch(d, a, "no"))

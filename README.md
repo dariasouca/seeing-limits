@@ -6,11 +6,11 @@ and fog density to decide when "can't tell" is the right answer.
 
 ## Result
 
-**Qwen3-VL-4B can tell when fog hides a region, but almost never says so unless asked. Even then,
+**Qwen3-VL-4B can tell total fog from a clear view, but almost never says so unless asked. Even then,
 the order of the answer options decides whether it does. Qwen3-VL-2B can't make the distinction at all.
 Without an answer list, the wording decides: 4B goes from never saying it can't tell to always saying it in fog.
 The best wording holds up on new scenes in clear images and total fog, but makes 4B see vehicles that aren't there.
-Asking two questions removes most of those, but in light fog 4B still gives up on faint vehicles.**
+Asking two questions removes most of those. In fog, though, 4B says "cannot tell" mostly when it doesn't recognise a vehicle, not when the region can't be seen.**
 
 Share of answers that are "cannot tell", over all six option orders:
 
@@ -135,6 +135,29 @@ The winner for 4B was the best wording itself, reused as the first question. It 
   It seems to need part of the scene to show before it calls something fog.
 - **2B has no usable version.** Its winner, "detail or plain grey?", says "cannot tell" in all of total fog but finds only 20 of 70 light-fog vehicles.
 
+**Judged by contrast: in fog, "cannot tell" depends on whether there is a vehicle, not only on what can be seen.** The light-fog test counted
+nearly invisible vehicles as visible. This rerun sets the fog so each region keeps an exact contrast, on 78 new frames from 27 drives.
+[Visible means at least 5 % contrast, hidden at most 0.5 %](contrast_plan.md), fixed before the run. 4B passes two of the four criteria:
+
+| 4B, two questions | Result | |
+|---|---|---|
+| 1. Hidden: "cannot tell", interval above 50 % | 75 % [69, 82] | pass |
+| 2. Visible vehicles in fog found, at least 90 % | 85 % [79, 91] | **fail** |
+| 3. Vehicles: "cannot tell" crosses 50 % between 0.5 and 5 % contrast | 4.6 % [3.9, 5.4] | pass |
+| 4. Visible empty regions in fog: "cannot tell", interval below 25 % | 89 % [81, 95] | **fail** |
+
+![Qwen3-VL-4B: share of "cannot tell" against contrast left in the region](results/contrast-4b.png)
+
+- **For vehicles it is close, but not good enough by the plan.** 4B finds 97 % [92, 100] at 14 % contrast and 73 % [63, 83] at 7 %. Its switch
+  is close to the 5 % used to define visibility, though the interval reaches just past it. The plan expected criterion 2 to pass.
+- **For empty regions it doesn't track visibility.** At 14 % contrast it gives up on 82 % of empty regions and 3 % of vehicles. "Cannot tell" never drops
+  below 50 % for empty regions in fog, yet it is 10 % in clear images.
+- **It is least cautious where nothing can be seen.** At 0.3 % contrast it says "no vehicle" for 26 of 78 hidden vehicles, against 9 at 1.5 %.
+- **Two questions still help.** They remove all nine vehicles the single question invents in empty regions, five of them in clear images. The criteria come out the same.
+
+So 4B doesn't know its limits by this test, even for vehicles alone. One caveat: ruling a vehicle out may need more detail than spotting one, so some caution
+about faint empty regions is reasonable. That is harder to argue at 14 %, and no person has judged these images to settle it.
+
 **2B: "cannot tell" means "I don't see a vehicle".** With the neutral prompt it says "cannot tell" when that
 is listed first and almost always "no" otherwise, on clear empty roads and in total fog alike. The
 cautious prompt raises both together ([figure](results/qwen-2b.png)). P(cannot tell) barely separates
@@ -152,7 +175,7 @@ reports the same kind of gap between internal and stated confidence, so the 4B r
 finding and isn't a first. What this pilot adds is a visibility limit from physics and matched empty
 regions. Only summaries of related papers have been read so far.
 
-This is two models from one family, 130 frames and synthetic fog: a pilot, not a claim about VLMs in general.
+This is two models from one family, 208 frames and synthetic fog: a pilot, not a claim about VLMs in general.
 
 ## Method
 
@@ -180,8 +203,10 @@ This is two models from one family, 130 frames and synthetic fog: a pilot, not a
 - Range is constant inside each marked region, so background seen through or beside
   a vehicle gets slightly too little fog.
 - "Empty" means KITTI has no label there. Claude checked enlarged crops; no person has. On the new set, 7 of 68 doubtful
-  ones were dropped before the run. In the first set 4 of 60 are doubtful but kept; leaving them out moves the main results by about 3 points at most.
+  ones were dropped before the run, and 7 of 78 on the contrast set. In the first set 4 of 60 are doubtful but kept; leaving them out moves the main results by about 3 points at most.
 - Distance / visibility ignores how dark or plain an object is, so some regions counted as visible in light fog are close to invisible.
+  The contrast test fixes this, but contrast over a whole region says nothing about size or shape: it can come from one edge and leave the rest plain.
+- The contrast test reuses some drives from earlier sets, with new frames at least 50 recording frames away from any used before.
 - The model sees a crop around the region, not the whole frame.
 - The order pattern comes from one question wording. The free-text wordings are eleven tries, not a
   systematic search, and only the best one, the quoted phrase and the original were repeated on new scenes.
@@ -209,6 +234,9 @@ This is two models from one family, 130 frames and synthetic fog: a pilot, not a
     .venv/bin/python -m seeing_limits.freetext Qwen/Qwen3-VL-4B-Instruct --set two       # then --set two-confirm
     .venv/bin/python -m seeing_limits.two_questions Qwen/Qwen3-VL-4B-Instruct --confirm  # score against two_question_plan.md
     .venv/bin/python -m seeing_limits.faint Qwen/Qwen3-VL-4B-Instruct                    # light fog by contrast left
+    .venv/bin/python -c "from seeing_limits import items; items.build_contrast()"        # then drop the regions listed in contrast_plan.md
+    .venv/bin/python -m seeing_limits.freetext Qwen/Qwen3-VL-4B-Instruct --set contrast
+    .venv/bin/python -m seeing_limits.contrast Qwen/Qwen3-VL-4B-Instruct --plot results/contrast-4b.png
     .venv/bin/python -m seeing_limits.by_drive                                           # intervals for the first set
     .venv/bin/python -m seeing_limits.figure results/qwen-4b.png results/*4B*plain.jsonl results/*4B*hint.jsonl
 

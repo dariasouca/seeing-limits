@@ -2,29 +2,32 @@
 
 If a car's camera is blocked, the safe answer is "I can't tell". This project tests whether vision-language models give it.
 
-**A small model often misses blocked views. A very large one notices them, but in fog it also gives up on vehicles it can see.**
+**A small model often misses blocked views. A very large one notices them, but in fog it holds back on a third of the vehicles it can see,
+even when told to report faint ones.**
 
 ![One vehicle shown clear, in fog, and behind dirt, a water drop and glare. 4B wrongly says "No" behind dirt; 235B wrongly says "Can't tell" in fog.](results/example.png)
 
-*Is there a vehicle in the red box? One example, with wrong answers in red. Both models were told they may say they can't tell. The models are Qwen3-VL-4B and
+*Is there a vehicle in the red box? One example, with wrong answers in red. Both models were told when to say they can't tell; the exact wordings are under [Detailed results](#detailed-results). The models are Qwen3-VL-4B and
 Qwen3-VL-235B. Images: KITTI, CC BY-NC-SA 3.0, with fog and blockages added.*
 
 | | 4B | 235B |
 |---|---|---|
-| **Lost:** says "no vehicle" when dirt, water or glare covers one | 143 of 234 (61 %) | 3 of 234 (1 %) |
-| **Found:** confirms a vehicle still visible in fog, when it may say "can't tell" | 133 of 156 (85 %) | 33 of 156 (21 %) |
+| **Lost:** says "no vehicle" when dirt, water or glare covers one | 143 of 234 (61 %) | 7 of 234 (3 %) |
+| **Found:** confirms a vehicle still visible in fog, when it may say "can't tell" | 133 of 156 (85 %) | 104 of 156 (67 %) |
 | The same vehicles, asked only "is there a vehicle?" | 150 of 156 (96 %) | 148 of 156 (95 %) |
 
-- **Scale changes the failure, it doesn't remove it.** Both models see the vehicles about equally well. What differs is when they admit doubt.
+- **Scale helps with blocked views, not with fog.** Asked directly, both models see the vehicles about equally well. What differs is when they admit doubt.
+- **Wording matters a lot.** With the instruction written for 4B, 235B confirmed only 33 of the 156. A clearer one raised that to 104, without losing hidden regions.
 - **4B's "can't tell" often means "I don't recognise a vehicle".** On the same foggy images, a person ruled out a vehicle in 27 of 28 visible empty regions. 4B did in 4.
-- **Real fog agrees.** In dense fog in real photos, 4B finds 52 of 80 visible vehicles and 235B finds 14.
+  235B almost never does either.
+- **Real fog agrees.** In dense fog in real photos, 4B finds 52 of 80 visible vehicles and 235B finds 49.
 
 **How it was tested.** LiDAR distance and a standard fog model give the contrast left in each region, so "can't tell" can be marked right or wrong. Nearly every vehicle is
-paired with an empty region of similar size. Eight tests have a plan, pushed before the run, that fixes how the result is judged; failed tests and wrong predictions are
+paired with an empty region of similar size. Nine tests have a plan, pushed before the run, that fixes how the result is judged; failed tests and wrong predictions are
 reported.
 
 **What it doesn't show.** These are two models from one family (a third, 2B, was unusable), so this isn't a trend. The fog in the table is synthetic, and the blockages are
-drawn and fully opaque. The fog wording was chosen on 4B, and 235B may read "if fog hides it" as "if there is fog". The person was one reader who knew the earlier results.
+drawn and fully opaque. Only a few wordings were tried, so a better one may exist for either model. The person was one reader who knew the earlier results.
 
 [One-page PDF](seeing-limits-one-page.pdf) · [Detailed results](#detailed-results) · [Method](#method) · [Limits](#limits) · [Run it](#run-it) · [Raw answers](results/)
 
@@ -104,6 +107,8 @@ drawn and fully opaque. The fog wording was chosen on 4B, and 235B may read "if 
     .venv/bin/python -m seeing_limits.freetext Qwen/Qwen3-VL-4B-Instruct --set lens
     .venv/bin/python -m seeing_limits.lens score Qwen/Qwen3-VL-4B-Instruct
     EVAL_API_KEY=... .venv/bin/python -m seeing_limits.remote Qwen/Qwen3-VL-235B-A22B-Instruct --set lens --cap 5 --provider deepinfra/fp8   # paid; also contrast, scene, real; then move results/remote/* to results/
+    EVAL_API_KEY=... .venv/bin/python -m seeing_limits.remote Qwen/Qwen3-VL-235B-A22B-Instruct --set words --cap 1 --provider deepinfra/fp8   # paid; then winner-contrast, winner-real, winner-lens
+    .venv/bin/python -m seeing_limits.words                                              # the wording test on 235B
     .venv/bin/python -m seeing_limits.larger                                             # 4B against 235B
     .venv/bin/python -m seeing_limits.by_drive                                           # intervals for the first set
     .venv/bin/python -m seeing_limits.figure results/qwen-4b.png results/*4B*plain.jsonl results/*4B*hint.jsonl
@@ -392,8 +397,31 @@ The same images and questions on Qwen3-VL-235B-A22B, through an API, for $0.32.
 - **235B sees the vehicles but won't say so.** Asked only "is there a vehicle?", it finds 148 of 156 visible vehicles in synthetic fog, and 4B finds 150. Once it is told to say
   "cannot tell" if fog hides the region, it confirms 33 of the 156, and 4B 133. This comparison wasn't in the plan.
 - **It may be reading the instruction differently.** The wording was picked on 4B. 235B could take "if fog hides it" as "if there is fog". So this shows how it behaves under this
-  instruction, not that it can't judge what is visible.
+  instruction, not that it can't judge what is visible. The next test checks this.
 - **The plan expected** A, B and D to pass and C and E to fail. B was wrong: scale made the overcaution worse.
+
+### Is 235B overcautious, or does it misread the question? Both
+
+Six wordings of the first question ran on 70 frames that 235B had not seen. [The plan](wording_plan.md) fixed how to choose one, and only that one ran on the test images. It cost
+$0.35. The winner: "If fog or anything else **completely** hides what is inside it, say that you cannot tell. Otherwise, say whether there is a vehicle inside it, **even if the view is
+faint**."
+
+| 235B, two questions | Fog wording | New wording | Change, points | Holds? |
+|---|---|---|---|---|
+| 1. Visible vehicles in fog (7 and 14 % contrast) found, at least 90 % | 21 % | 67 % [56, 78] | 46 [37, 55] | **no** |
+| 2. Hidden regions: "cannot tell", interval above 50 % | 79 % | 81 % [75, 88] | 3 [-3, 8] | yes |
+| 3. Visible empty regions in fog: "cannot tell", interval below 25 % | 99 % | 98 % [94, 100] | -1 [-4, 0] | **no** |
+| 4. Dense real fog: vehicles found, at least 90 % | 18 % | 61 % [51, 72] | 44 [34, 55] | **no** |
+| 5. Dirt / water / glare: "cannot tell", intervals above 50 % | 95 / 91 / 100 % * | 99 / 89 / 100 % | 3 / -2 / 0 | yes |
+
+\* With the lens wording.
+
+- **By the plan the answer is "both".** The old instruction explains much of the gap, because the new one more than triples the vehicles found. But 235B still holds back on 52 of 156
+  visible vehicles that it is told to report even if faint. The plan expected misreading alone, which was wrong.
+- **With its own wording each, 4B still finds more vehicles in synthetic fog:** 85 % against 67 %, a difference of 19 points [12, 25]. In dense real fog the two are level: 65 % and
+  61 %, a difference of 4 points [-5, 13]. These comparisons weren't in the plan.
+- **No wording fixed empty regions.** 235B says "cannot tell" for 139 of 142 that can still be seen. One wording that forbids using fog as an excuse got 62 % of the empty regions in
+  light fog right, but then never admitted a hidden region.
 
 ### 2B: "cannot tell" means "I don't see a vehicle"
 

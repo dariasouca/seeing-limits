@@ -19,5 +19,6 @@ One JSON line per image and prompt style. All files are complete: 720 lines, 258
 - `*235B*`: the larger model on the contrast, scene, real and lens images, 2,695 lines, planned in `larger_plan.md`. Run through an API, not locally, despite
   the `hf_` prefix; each line also holds its cost, tokens and provider.
 - `human_reader1.json`: one person's answers on 72 of the contrast images, planned in `human_plan.md`.
+- `example.png`: the picture at the top of the README.
 - `contrast-4b.png`: "cannot tell" rate against contrast left.
 - `qwen-2b.png`, `qwen-4b.png`: "cannot tell" rate against fog, per model.

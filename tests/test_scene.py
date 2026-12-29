@@ -22,3 +22,9 @@ def test_swap_changes_only_the_inside():
 def test_outline_must_be_in_view():
     with pytest.raises(ValueError):
         scene.interior(framed(10, (-9, 30, 40, 60)))
+
+
+def test_every_condition_is_scored():
+    d = scene.load("Qwen/Qwen3-VL-4B-Instruct")
+    n = d.groupby(["level", "where"]).size()
+    assert len(n) == 8 and (n == 149).all()

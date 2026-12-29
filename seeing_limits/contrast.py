@@ -19,7 +19,7 @@ def load(model, which="contrast"):
     d["one"] = d.said.map(lambda r: verdict(r["best_wording"]))
     d["two"] = d.said.map(lambda r: verdict(r["vehicle"])).mask(
         d.said.map(lambda r: says_hidden("best_wording", r["best_wording"])), "cannot tell")
-    d["level"] = d.level.fillna(100)  # clear
+    d["level"] = d.level.fillna(100).round(1)  # 100 = clear; pandas reads 0.3 as 0.30000000000000004
     return d
 
 

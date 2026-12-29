@@ -69,6 +69,17 @@ def change(d, hit, a, b, n=5000, seed=0):
     return f(t.sum(0)), *np.percentile(b, [2.5, 97.5])
 
 
+def together(d, a, level=14, n=5000, seed=0):
+    """Rise in "cannot tell" for empty regions with fog everywhere, beyond the two separate rises added up. Not in the plan."""
+    q = d[(d.truth == "no") & (d.level == level)]
+    t = (q[a] == "cannot tell").groupby([q.drive, q["where"]]).agg(["sum", "size"]).unstack().fillna(0)
+    w = ["everywhere", "outside", "inside", "nowhere"]
+    h, m = t["sum"][w].to_numpy(), t["size"][w].to_numpy()
+    f = lambda h, m: (h / m) @ [1, -1, -1, 1]
+    i = np.random.default_rng(seed).integers(0, len(h), (n, len(h)))
+    return f(h.sum(0), m.sum(0)), *np.percentile(f(h[i].sum(1), m[i].sum(1)), [2.5, 97.5])
+
+
 def check(d, a):
     ct, empty = d[a] == "cannot tell", d.truth == "no"
     at = lambda w, l: (d["where"] == w) & (d.level == l)
@@ -95,3 +106,4 @@ if __name__ == "__main__":
             print("\n" + a + " question(s)\n", t.reindex(columns=["yes", "no", "cannot tell", "other"], fill_value=0))
             for name, value, ok in check(d, a):
                 print("YES" if ok else "NO ", name, value)
+            print("beyond the sum of both: %.0f [%.0f, %.0f]" % tuple(100 * v for v in together(d, a)))

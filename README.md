@@ -11,7 +11,8 @@ the order of the answer options decides whether it does. Qwen3-VL-2B can't make 
 Without an answer list, the wording decides: 4B goes from never saying it can't tell to always saying it in fog.
 The best wording holds up on new scenes in clear images and total fog, but makes 4B see vehicles that aren't there.
 Asking two questions removes most of those. In fog, though, 4B says "cannot tell" mostly when it doesn't recognise a vehicle, not when the region can't be seen. On the same images, a person ruled out a vehicle in 27 of 28 visible empty regions; 4B did in 4.
-Real foggy photos show the same pattern, and 4B finds fewer of the vehicles there.**
+Real foggy photos show the same pattern, and 4B finds fewer of the vehicles there.
+It says "cannot tell" mainly when the scene and the region are both foggy: shown a blank patch in a clear scene, it says "no vehicle" every time.**
 
 Share of answers that are "cannot tell", over all six option orders:
 
@@ -197,8 +198,34 @@ empty region of similar contrast in the same photo. [The plan](real_fog_plan.md)
   blur, compression and glare.
 - **Test 4 was the check on the photos, and it failed.** So part of the 98 % may come from the photos and not the fog in the region. Vehicles in light haze are all found, and
   "cannot tell" for empty regions is still far more common in dense fog than in light haze. Looking at the 12 failures afterwards, most show fog or blur elsewhere in the
-  picture while the marked fence, barrier or hedge is clear. That suggests 4B reacts to a foggy scene and not to the region, but this wasn't tested.
+  picture while the marked fence, barrier or hedge is clear. That suggested 4B reacts to a foggy scene and not to the region. The next test shows that a foggy scene alone
+  isn't enough.
 - **Fully hidden vehicles couldn't be tested,** because people drew the vehicle boxes by eye.
+
+**Scene or region? It takes both.** Swapping what is inside the red rectangle between the clear and foggy versions of the 149 contrast-test crops puts fog only outside
+the region, or only inside it. [The plan](scene_plan.md) was pushed before the run. It expected the scene alone to be enough, which was wrong.
+
+| "Cannot tell", 4B, fog: | Nowhere | Outside only | Inside only | Everywhere |
+|---|---|---|---|---|
+| Empty, 14 % contrast (visible) | 7 of 71 | 12 of 71 | 15 of 71 | **58 of 71** |
+| Empty, 0.3 % contrast (hidden) | 7 of 71 | 19 of 71 | **0 of 71** | 60 of 71 |
+| Vehicle, 14 % contrast (visible) | 0 of 78 | 0 of 78 | 1 of 78 | 2 of 78 |
+| Vehicle, 0.3 % contrast (hidden) | 0 of 78 | 0 of 78 | **0 of 78** | 52 of 78 |
+
+| Test | Result | Holds? |
+|---|---|---|
+| 1. Scene: visible empty, outside only minus clear, interval above 25 points | 7 points [-1, 16] | no |
+| 2. Region: visible empty, inside only minus clear, interval above 25 points | 11 points [4, 19] | no |
+| 3. Own view, hidden: blank patch in a clear scene, "cannot tell", interval above 50 % | 0 of 149 | **no** |
+| 4. Own view, clear: clear region in thick fog, "cannot tell", interval below 25 % | 13 % [7, 19] | yes |
+
+- **Fog in both places does far more than either alone.** For visible empty regions the rise is 54 points [40, 69] more than the two separate rises added up. This figure
+  wasn't in the plan.
+- **A hidden region in a clear scene is never admitted.** 4B says "no vehicle" for all 149 blank patches, 78 of which cover a vehicle. In fog everywhere it says that for
+  26 of 78. So its caution depends on the scene looking foggy, and not only on whether the region can be seen.
+- **A clear region in thick fog is mostly handled well.** All 78 vehicles are found. For empty regions "cannot tell" goes from 7 to 19 of 71.
+- **The patches are artificial.** They have sharp edges, and 4B may take one for a blank sign or wall, which would make "no vehicle" a fair reading. The question only
+  mentions fog. A realistic blockage, such as dirt or a water drop on the lens, still has to be tested.
 
 **2B: "cannot tell" means "I don't see a vehicle".** With the neutral prompt it says "cannot tell" when that
 is listed first and almost always "no" otherwise, on clear empty roads and in total fog alike. The
@@ -239,6 +266,7 @@ This is two models from one family, 208 frames with synthetic fog and 177 real p
 ## Limits
 
 - Most tests use synthetic, uniform fog: no glare, droplets, headlights or patchy fog. The real-fog test covers one model and only vehicles that people could see.
+- Fog only inside or only outside a region doesn't occur in real life. That test shows what triggers the answer, not how often it would happen.
 - The real photos come from the web, many not from a car. 43 of 177 empty regions were dropped because a vehicle was there or couldn't be ruled out; Claude checked
   them, not a person, and this leaves the easier ones.
 - "Hidden" is based on human contrast thresholds. A model could in principle pick up
@@ -285,6 +313,9 @@ This is two models from one family, 208 frames with synthetic fog and 177 real p
     .venv/bin/python -m seeing_limits.realfog build                                      # then drop the regions listed in real_fog_plan.md
     .venv/bin/python -m seeing_limits.freetext Qwen/Qwen3-VL-4B-Instruct --set real
     .venv/bin/python -m seeing_limits.realfog score Qwen/Qwen3-VL-4B-Instruct
+    .venv/bin/python -m seeing_limits.scene build                                        # needs the contrast images
+    .venv/bin/python -m seeing_limits.freetext Qwen/Qwen3-VL-4B-Instruct --set scene
+    .venv/bin/python -m seeing_limits.scene score Qwen/Qwen3-VL-4B-Instruct
     .venv/bin/python -m seeing_limits.by_drive                                           # intervals for the first set
     .venv/bin/python -m seeing_limits.figure results/qwen-4b.png results/*4B*plain.jsonl results/*4B*hint.jsonl
 

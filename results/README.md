@@ -14,6 +14,7 @@ One JSON line per image and prompt style. All files are complete: 720 lines, 258
 - `*contrast`: the two questions with fog set by the contrast left in each region, 894 lines, planned in `contrast_plan.md`. `level` is
   the contrast in %, empty for clear images.
 - `*real`: the two questions on real foggy photos, 311 lines, planned in `real_fog_plan.md`. `level` is the contrast range in %.
+- `*scene`: the two questions with fog only outside or only inside the region, 596 lines, planned in `scene_plan.md`.
 - `human_reader1.json`: one person's answers on 72 of the contrast images, planned in `human_plan.md`.
 - `contrast-4b.png`: "cannot tell" rate against contrast left.
 - `qwen-2b.png`, `qwen-4b.png`: "cannot tell" rate against fog, per model.

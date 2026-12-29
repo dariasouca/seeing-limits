@@ -102,3 +102,14 @@ def test_group_bootstrap_rate():
     hit = g < 10  # whole groups agree, so there are really 20 observations, not 100
     p, lo, hi = rate(hit, g >= 0, g)
     assert p == 0.5 and 0.2 < lo < 0.35 and 0.65 < hi < 0.8
+
+
+def test_two_question_rules():
+    from seeing_limits.two_questions import says_hidden
+    for gate, text, want in (("fog_yes_no", "Yes.", True), ("fog_yes_no", "no", False),
+                             ("hidden_or_visible", "hidden", True), ("hidden_or_visible", "Visible.", False),
+                             ("say_hidden", "What is inside the red rectangle is hidden.", True),
+                             ("say_hidden", "It is visible.", False), ("say_hidden", "It is not visible.", True),
+                             ("plain_or_detail", "plain", True), ("name_it", "Cannot tell.", True),
+                             ("name_it", "A hedge is inside the red rectangle.", False)):
+        assert says_hidden(gate, text) == want, (gate, text)

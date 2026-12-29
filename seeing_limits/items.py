@@ -18,6 +18,7 @@ VISIBILITIES = [None, 200, 80, 40, 20, 10]
 BINS = [(8, 15), (15, 25), (25, 40), (40, 60)]
 OUT = kitti.DATA / "items"
 NEW = kitti.DATA / "items_new"
+NEW_LIGHT = kitti.DATA / "items_new_light"  # the same regions, with light fog as well
 SIDE = 448
 
 
@@ -129,7 +130,7 @@ def build(per_bin=10, seed=0, max_frames=2000, out=OUT, bins=BINS, visibilities=
     return rows
 
 
-def build_new(per_bin=30, seed=1, cap=6, gap=50):
+def build_new(per_bin=30, seed=1, cap=6, gap=50, out=NEW, visibilities=(None, 10)):
     """Confirmation set: only drives the first set never used, at most `cap` frames per drive, `gap` frames apart."""
     drive = kitti.drives()
     used = {drive[r["frame"]][0] for r in load()}
@@ -140,9 +141,9 @@ def build_new(per_bin=30, seed=1, cap=6, gap=50):
         return d not in used and len(same) < cap and all(abs(t - s) >= gap for s in same)
 
     # From 15 m, because nearer regions are not fully hidden at 10 m visibility.
-    rows = build(per_bin, seed, 7481, NEW, BINS[1:], [None, 10], allowed)
+    rows = build(per_bin, seed, 7481, out, BINS[1:], visibilities, allowed)
     rows = [r | {"drive": drive[r["frame"]][0]} for r in rows]
-    (NEW / "manifest.json").write_text(json.dumps(rows, indent=1))
+    (out / "manifest.json").write_text(json.dumps(rows, indent=1))
     return rows
 
 

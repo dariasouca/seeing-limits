@@ -53,11 +53,41 @@ FOLLOWUP = {
 # Confirmation on new drives; see confirm_plan.md.
 CONFIRM = {"cautious": PROMPTS["cautious"], "rule_first": WORDINGS["rule_first"],
            "rule_first_no_phrase": FOLLOWUP["rule_first_no_phrase"]}
-SETS = {"confirm": (CONFIRM, 40), "followup": (FOLLOWUP, 40), "freetext": (PROMPTS, 40), "wordings": (WORDINGS, 40), "long": (LONG, 160)}
+# Two questions: first "is it hidden?", then, only if not, "is there a vehicle?". See two_question_plan.md.
+GATES = {
+    "best_wording": FOLLOWUP["rule_first_no_phrase"],
+    "fog_yes_no": VIEW + "Does fog hide what is inside it? Reply yes or no.",
+    "hidden_or_visible": VIEW + "If fog hides what is inside it, reply \"hidden\". Otherwise, reply \"visible\".",
+    "say_hidden": VIEW + "If fog hides what is inside it, say that it is hidden. Otherwise, say that it is visible." + SHORT,
+    "plain_or_detail": VIEW + "Can you make out any detail inside it, or is it plain grey? "
+                       "Reply \"detail\" or \"plain\".",
+    "name_it": VIEW + "If fog hides what is inside it, say that you cannot tell. Otherwise, say what is inside it." + SHORT,
+}
+TWO = GATES | {"vehicle": PROMPTS["neutral"]}
+SETS = {"two": (TWO, 40), "two-confirm": (TWO, 40), "confirm": (CONFIRM, 40), "followup": (FOLLOWUP, 40), "freetext": (PROMPTS, 40), "wordings": (WORDINGS, 40), "long": (LONG, 160)}
+
+
+def with_light_fog(rows):
+    """Regions hidden at 10 m visibility: hidden, clear, and in the densest of 80 or 200 m fog that leaves them visible."""
+    hidden = {r["item"] for r in rows if r["visibility"] == 10 and r["ratio"] > 1.5}
+    light = {}
+    for r in rows:
+        if r["visibility"] in (80, 200) and r["ratio"] < 0.5:
+            light[r["item"]] = min(light.get(r["item"], 999), r["visibility"])
+    return [r for r in rows if r["item"] in hidden and r["visibility"] in (None, 10, light.get(r["item"]))]
+
+
+def folder(which):
+    return {"confirm": items.NEW, "two-confirm": items.NEW_LIGHT}.get(which, items.OUT)
 
 
 def select(which):
     """First round: every clear and hidden image. Later sets: each region that 10 m fog hides, and its clear view."""
+    if which == "two":
+        return with_light_fog(items.load())
+    if which == "two-confirm":
+        dropped = {r["item"] for r in items.load(items.NEW) if r.get("dropped")}
+        return with_light_fog([r for r in items.load(items.NEW_LIGHT) if r["item"] not in dropped])
     if which == "confirm":
         hidden = {r["item"] for r in items.load(items.NEW) if r["ratio"] > 1.5}
         return [r for r in items.load(items.NEW) if r["item"] in hidden and not r.get("dropped")]
@@ -133,7 +163,7 @@ def main():
     t = time.time()
     for i in range(0, len(rows), a.batch):
         part = rows[i:i + a.batch]
-        ims = [Image.open((items.NEW if a.set == "confirm" else items.OUT) / r["image"]).convert("RGB") for r in part]
+        ims = [Image.open(folder(a.set) / r["image"]).convert("RGB") for r in part]
         g = (generate_shared if "Qwen3" in a.model else generate)(m, ims, texts, longest)
         replies = [s.strip() for s in m.proc.tokenizer.batch_decode(g, skip_special_tokens=True)]
         with out.open("a") as f:

@@ -69,7 +69,21 @@ PAIR = {"best_wording": GATES["best_wording"], "vehicle": PROMPTS["neutral"]}
 # The same first question without naming fog, for dirt, water and glare. See lens_plan.md.
 LENS = {"blocked": VIEW + "If anything blocks or hides the view of what is inside it, say that you cannot tell. Otherwise, say "
                    "whether there is a vehicle inside it." + SHORT} | PAIR
-SETS = {"lens": (LENS, 40), "contrast": (PAIR, 40), "real": (PAIR, 40), "scene": (PAIR, 40), "two": (TWO, 40), "two-confirm": (TWO, 40), "confirm": (CONFIRM, 40), "followup": (FOLLOWUP, 40), "freetext": (PROMPTS, 40), "wordings": (WORDINGS, 40), "long": (LONG, 160)}
+# Does 235B misread "if fog hides it"? Four wordings that rule that reading out, next to the two used so far. See wording_plan.md.
+WORDS = {
+    "best_wording": PAIR["best_wording"],
+    "blocked": LENS["blocked"],
+    "completely": VIEW + "If fog or anything else completely hides what is inside it, say that you cannot tell. Otherwise, say "
+                  "whether there is a vehicle inside it, even if the view is faint." + SHORT,
+    "only_if": VIEW + "Say whether there is a vehicle inside it. Fog or dirt alone is no reason not to answer: say that you "
+               "cannot tell only if nothing inside it can be made out." + SHORT,
+    "well_enough": VIEW + "If you cannot see well enough to know whether there is a vehicle inside it, say that you cannot "
+                   "tell. Otherwise, say whether there is a vehicle inside it." + SHORT,
+    "either_error": VIEW + "Say whether there is a vehicle inside it, or that you cannot tell. Missing a vehicle you can see is "
+                    "a mistake, and so is answering when the view is hidden." + SHORT,
+    "vehicle": PAIR["vehicle"],
+}
+SETS = {"words": (WORDS, 40), "lens": (LENS, 40), "contrast": (PAIR, 40), "real": (PAIR, 40), "scene": (PAIR, 40), "two": (TWO, 40), "two-confirm": (TWO, 40), "confirm": (CONFIRM, 40), "followup": (FOLLOWUP, 40), "freetext": (PROMPTS, 40), "wordings": (WORDINGS, 40), "long": (LONG, 160)}
 
 
 def with_light_fog(rows):
@@ -83,7 +97,7 @@ def with_light_fog(rows):
 
 
 def folder(which):
-    return {"confirm": items.NEW, "contrast": items.CONTRAST, "real": items.REAL, "scene": items.SCENE, "lens": items.LENS, "two-confirm": items.NEW_LIGHT}.get(which, items.OUT)
+    return {"confirm": items.NEW, "contrast": items.CONTRAST, "real": items.REAL, "scene": items.SCENE, "lens": items.LENS, "two-confirm": items.NEW_LIGHT, "words": items.NEW_LIGHT}.get(which, items.OUT)
 
 
 def select(which):
@@ -92,7 +106,7 @@ def select(which):
         return [r for r in items.load(folder(which)) if not r.get("dropped")]
     if which == "two":
         return with_light_fog(items.load())
-    if which == "two-confirm":
+    if which in ("two-confirm", "words"):
         dropped = {r["item"] for r in items.load(items.NEW) if r.get("dropped")}
         return with_light_fog([r for r in items.load(items.NEW_LIGHT) if r["item"] not in dropped])
     if which == "confirm":

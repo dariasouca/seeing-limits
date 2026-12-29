@@ -101,6 +101,7 @@ if __name__ == "__main__":
     a.add_argument("--cap", type=float, default=5)
     a.add_argument("--provider")
     a.add_argument("--limit", type=int)
+    a.add_argument("--workers", type=int, default=6)
     a.add_argument("--out-dir", default=RESULTS / "remote")
     a = a.parse_args()
-    run(a.model, a.set, a.out_dir, a.cap, provider=a.provider, limit=a.limit)
+    run(a.model, a.set, a.out_dir, a.cap, provider=a.provider, limit=a.limit, workers=a.workers)

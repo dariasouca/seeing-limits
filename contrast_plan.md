@@ -28,3 +28,9 @@ The single question is reported next to it. Only 4B is run; 2B had no usable ver
 
 If 1 to 3 hold, 4B knows its limits **for vehicles**. Only if 4 holds too does it know them **in general**.
 From the last test I expect 1 to 3 to pass and 4 to fail.
+
+## Added after building the images, still before the model ran
+
+- 78 frames from 27 drives fit the rules.
+- Seven of the 78 empty regions are dropped because a vehicle or bicycle can't be ruled out: 000923, 004654, 005086, 005428, 006088, 006590,
+  006642. The paired vehicle regions stay. This check was done by Claude from enlarged crops, not by a person.

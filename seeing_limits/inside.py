@@ -282,6 +282,21 @@ def check():
             print("   %-12s %4d  %3.0f [%.0f, %.0f]  %s" % (g, ((a == "cannot tell") if want == "ct" else (a == "yes"))[m].sum(), *(100 * x for x in r), "" if ok is None else "pass" if ok(r) else "FAIL"))
 
 
+def ranking():
+    """After the fact, not in the plan: AUROC of each signal, so without any threshold, against visible regions of the same kind."""
+    from .metrics import auroc
+    d = pd.read_json(RESULTS / "inside_test.jsonl", lines=True, dtype={"level": str, "frame": str})
+    lv, yes, w = pd.to_numeric(d.level, errors="coerce"), d.truth == "yes", d["where"]
+    fog_, lens_, scene_ = (d.set == s for s in ("contrast", "lens", "scene"))
+    seen, fine = fog_ & lv.isin([7, 14]), (fog_ & lv.isna()) | (lens_ & (w == "beside"))
+    pairs = [("hidden by fog / visible in fog", fog_ & (lv == .3), seen), ("hidden patch / clear region in fog", scene_ & (w == "inside"), scene_ & (w == "outside"))]
+    pairs += [(f"{k} over / clear or beside", lens_ & (w == "over") & (d.kind == k), fine) for k in ("dirt", "water", "glare")]
+    for label, a, b in pairs:
+        for who, m in (("vehicle", yes), ("empty", ~yes)):
+            q = d[(a | b) & m]
+            print("%-36s %-8s" % (label, who), *("%s %.2f" % (g, auroc(q[g], a[q.index])) for g in GATES[1:]))
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "build":
         build()
@@ -290,4 +305,4 @@ if __name__ == "__main__":
         opt = dict(zip(a[::2], a[1::2]))
         read(sys.argv[2], opt.get("--part", "0/1"), int(opt["--limit"]) if "--limit" in opt else None)
     else:
-        {"fit": fit, "score": score, "check": check}[sys.argv[1]]()
+        {"fit": fit, "score": score, "check": check, "ranking": ranking}[sys.argv[1]]()

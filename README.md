@@ -20,10 +20,12 @@ Qwen3-VL-235B. Images: KITTI, CC BY-NC-SA 3.0, with fog and blockages added.*
 - **Wording matters a lot.** With the instruction written for 4B, 235B confirmed only 33 of the 156. A clearer one raised that to 104, without losing hidden regions.
 - **4B's "can't tell" often means "I don't recognise a vehicle".** On the same foggy images, a person ruled out a vehicle in 27 of 28 visible empty regions. 4B did in 4.
   235B almost never does either.
+- **Reading the model from the inside fixes fog, not dirt.** A small classifier on 4B's internal activations gets 97 % of hidden regions and 2 % false alarms in synthetic fog, but misses all
+  dirt and water drops it wasn't trained on. Measuring contrast in the box does as well, so the classifier adds nothing yet.
 - **Real fog agrees.** In dense fog in real photos, 4B finds 52 of 80 visible vehicles and 235B finds 49.
 
 **How it was tested.** LiDAR distance and a standard fog model give the contrast left in each region, so "can't tell" can be marked right or wrong. Nearly every vehicle is
-paired with an empty region of similar size. Nine tests have a plan, pushed before the run, that fixes how the result is judged; failed tests and wrong predictions are
+paired with an empty region of similar size. Ten tests have a plan, pushed before the run, that fixes how the result is judged; failed tests and wrong predictions are
 reported.
 
 **What it doesn't show.** These are two models from one family (a third, 2B, was unusable), so this isn't a trend. The fog in the table is synthetic, and the blockages are
@@ -108,6 +110,7 @@ drawn and fully opaque. Only a few wordings were tried, so a better one may exis
     .venv/bin/python -m seeing_limits.lens score Qwen/Qwen3-VL-4B-Instruct
     EVAL_API_KEY=... .venv/bin/python -m seeing_limits.remote Qwen/Qwen3-VL-235B-A22B-Instruct --set lens --cap 5 --provider deepinfra/fp8   # paid; also contrast, scene, real; then move results/remote/* to results/
     EVAL_API_KEY=... .venv/bin/python -m seeing_limits.remote Qwen/Qwen3-VL-235B-A22B-Instruct --set words --cap 1 --provider deepinfra/fp8   # paid; then winner-contrast, winner-real, winner-lens
+    .venv/bin/python -m seeing_limits.inside build       # then: read dev, fit, read test, score, check, ranking; about 3 hours on 4 cores
     .venv/bin/python -m seeing_limits.words                                              # the wording test on 235B
     .venv/bin/python -m seeing_limits.larger                                             # 4B against 235B
     .venv/bin/python -m seeing_limits.by_drive                                           # intervals for the first set
@@ -150,7 +153,7 @@ on clear and hidden regions.*
 
 It answers "no" for 97 % [95, 98] of
 hidden vehicles, and gives "no" 91 % probability on average in hidden regions. Yet its probability of
-"cannot tell" separates hidden empty from clear empty regions with AUROC 0.85 [0.77, 0.92]. The signal
+"cannot tell" separates hidden empty from clear empty regions with AUROC 0.85 [0.77, 0.92] (but not from empty regions visible in fog, see "Read it from the inside"). The signal
 is there; the answer doesn't show it.
 
 ### 4B, cautious prompt: option order decides
@@ -422,6 +425,41 @@ faint**."
   61 %, a difference of 4 points [-5, 13]. These comparisons weren't in the plan.
 - **No wording fixed empty regions.** 235B says "cannot tell" for 139 of 142 that can still be seen. One wording that forbids using fog as an excuse got 62 % of the empty regions in
   light fog right, but then never admitted a hidden region.
+
+### Read it from the inside: fixes fog, misses dirt, and no better than measuring contrast
+
+What if code decides when to say "cannot tell", from what 4B holds inside, and 4B only answers "is there a vehicle?" The gates are its probability of "cannot tell", a logistic
+regression (probe) on its hidden states, and, as a check, the contrast measured in the rectangle with no model at all. Everything was chosen on 533 images from 25 drives that the test
+doesn't use. Percent; **bold** fails its criterion. [The plan](inside_plan.md) and [the choices](results/inside_choices.json) were pushed before scoring.
+
+| | Words | Probability | Probe, fog only | **Probe, mixed** | Pixels |
+|---|---|---|---|---|---|
+| 1. Hidden by fog: "cannot tell", above 50 % | 75 | 100 | 94 | 97 | 100 |
+| 2. Visible vehicles in fog: found, at least 90 % | **85** | **63** | 96 | 96 | 96 |
+| 3. Visible empty regions in fog: "cannot tell", below 25 % | **89** | **99** | 1 | 2 | 0 |
+| 4. Dense real fog: vehicles found, at least 90 % | **65** | **44** | **78** | **78** | **78** |
+| 5. Dirt: "cannot tell", above 50 % | **3** | 100 | **0** | **0** | **0** |
+| 5. Water drop, the same | **56** | 100 | **0** | **0** | **0** |
+| 5. Glare, the same | **50** | 100 | **45** | 72 | 100 |
+| 6. Hidden patch, clear scene: "cannot tell", above 50 % | **0** | 68 | **5** | 100 | 100 |
+| 6. Clear region, thick fog: "cannot tell", below 25 % | 13 | **43** | 0 | 0 | 0 |
+| 7. Clear, or blockage beside: "cannot tell", below 25 % | 5 | **27** | 0 | 0 | 0 |
+
+Vehicles in clear images, or with a blockage beside them, are all found under every gate (also criterion 7).
+
+- **The probe fixes synthetic fog.** It removes the false "cannot tell" on visible empty regions (89 % to 2 %), which no wording did, and still catches 97 % of hidden ones.
+- **It isn't worth having yet, by the plan.** It meets no criterion that the pixel check misses. Both let every dirt patch and water drop through. Neither saw one in training.
+- **The mixed training views matter.** Trained only on whole-scene fog, the probe misses 95 % of hidden patches in clear scenes. It learned "foggy scene", not "hidden region".
+- **The probability does the opposite.** It catches every blockage, and no covered vehicle is lost, but it also gives up on 99 % of visible empty regions in fog and misses the other fog
+  criteria.
+- **Criterion 4 was out of reach.** Asked directly, with no gate, 4B finds 62 of the 80 vehicles in dense real fog, and a gate can only take answers away. I should have seen that when
+  writing the plan.
+- The plan's expectations all held. It had not foreseen that the probability would pass all of 5.
+
+**A correction to the 0.85 above (after the fact, not in the plan).** That figure compared hidden empty regions with empty ones in *clear* images. Against empty regions still visible in fog,
+the probability separates nothing: AUROC 0.43, where 0.5 is guessing. For hidden vehicles against visible ones it is 0.86. So it mostly tracks "I don't recognise a vehicle", as
+4B's words do, and no threshold can fix that. The hidden states do carry the difference: 1.00 for the probe, and 1.00 for the pixels. For dirt the mixed probe still ranks covered regions above
+clear ones (0.89 for vehicles, 0.85 for empty regions), so part of its failure is the threshold; for water it is close to guessing (0.61 and 0.63).
 
 ### 2B: "cannot tell" means "I don't see a vehicle"
 

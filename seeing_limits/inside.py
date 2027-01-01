@@ -27,9 +27,20 @@ LAYERS = list(range(4, 37, 4))
 HIDDEN, VISIBLE = 0.5, 5  # percent contrast, the limits used since the contrast test
 
 
-def level(clear, t):
+def inner(a):
+    """Like `interior`, but also for an outline partly cut off by the edge of the picture, as in one real photo."""
+    red = (a == [255, 0, 0]).all(-1)
+    out = []
+    for n in (red.sum(1), red.sum(0)):
+        v = np.where(n > n.max() / 2)[0]
+        k = np.argmax(np.diff(v))
+        out.append(slice(int(v[k]) + 1, int(v[k + 1])))
+    return tuple(out)
+
+
+def level(clear, t, find=interior):
     """Percent contrast left in the region when a share t of the light gets through."""
-    s = interior(clear)
+    s = find(clear)
     return fog.box_contrast(clear, (s[1].start, s[0].start, s[1].stop, s[0].stop), t)
 
 
@@ -113,7 +124,7 @@ class Reader(models.HF):
             state["region"] = []
             for b, im in enumerate(ims):
                 a = np.asarray(im)
-                s, h = interior(a), a.shape[0] / side
+                s, h = inner(a), a.shape[0] / side
                 cut = lambda v: slice(int(v.start // h), int(np.ceil(v.stop / h)))  # image tokens that touch the region
                 grid = at.reshape(side, side)[cut(s[0]), cut(s[1])].reshape(-1)
                 state["region"].append(torch.stack([o.hidden_states[l][b, grid].float().mean(0) for l in LAYERS]))
@@ -164,7 +175,7 @@ def gather(which):
     d = pd.DataFrame(rows(which))
     z = [np.load(OUT / which / f"{s}__{i[:-4]}.npz") for s, i in zip(d.set, d.image)]
     d["probability"] = [json.loads(str(x["p"]))["hint_cant_tell"] for x in z]
-    d["pixels"] = [-np.log(level(np.asarray(Image.open(p).convert("RGB")), 1.0)) for p in d.path]  # higher: plainer
+    d["pixels"] = [-np.log(level(np.asarray(Image.open(p).convert("RGB")), 1.0, inner)) for p in d.path]  # higher: plainer
     return d, {k: np.stack([x[k] for x in z]).astype("float32") for k in STATES}
 
 

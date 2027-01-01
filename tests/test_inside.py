@@ -10,3 +10,12 @@ def test_development_drives_are_not_in_the_test_images():
     dev = json.loads((inside.DEV / "manifest.json").read_text())
     assert not {r["drive"] for r in dev} & test
     assert all(r["hidden"] == (r["view"] in ("hidden", "inside")) for r in dev)
+
+
+def test_threshold_weighs_views_equally():
+    import numpy as np
+    import pandas as pd
+    d = pd.DataFrame({"view": ["clear"] * 90 + ["hidden"] * 10, "truth": "no", "hidden": [False] * 90 + [True] * 10})
+    v = np.r_[np.linspace(0, 1, 90), .96, np.linspace(1.1, 2, 9)]
+    cut, got = inside.threshold(d, v)
+    assert .94 < cut < .96 and got > .95  # one hidden view weighs more than the four clear ones it costs

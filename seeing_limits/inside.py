@@ -3,6 +3,8 @@
 python -m seeing_limits.inside build                 # development images, from drives the test images don't use
 python -m seeing_limits.inside read dev [--part 0/2] # one pass per image: probabilities and hidden states
 python -m seeing_limits.inside read test
+python -m seeing_limits.inside fit                   # choices, on development images only
+python -m seeing_limits.inside score; python -m seeing_limits.inside check
 """
 import json
 import sys
@@ -13,8 +15,11 @@ import pandas as pd
 from PIL import Image
 
 from . import fog, items, kitti, models
+from .confirm import rate
+from .evaluate import RESULTS
 from .freetext import PROMPTS
 from .scene import interior, swap
+from .wordings import verdict
 
 MODEL = "Qwen/Qwen3-VL-4B-Instruct"
 DEV, OUT = kitti.DATA / "items_inside", kitti.DATA / "inside"
@@ -149,6 +154,123 @@ def read(which, part="0/1", limit=None, batch=4):
             print(f"{j + len(some)}/{len(todo)} {(time.time() - t) / (j + len(some)):.2f} s/image", flush=True)
 
 
+STATES = ["region", "vehicle", "hint0"]
+STRENGTH = [1e-4, 1e-3, 1e-2, 1e-1]
+GATES = ["words", "probability", "probe_fog", "probe_mixed", "pixels"]
+
+
+def gather(which):
+    """Table of images with P(cannot tell) and the pixel contrast, and the hidden states by name."""
+    d = pd.DataFrame(rows(which))
+    z = [np.load(OUT / which / f"{s}__{i[:-4]}.npz") for s, i in zip(d.set, d.image)]
+    d["probability"] = [json.loads(str(x["p"]))["hint_cant_tell"] for x in z]
+    d["pixels"] = [-np.log(level(np.asarray(Image.open(p).convert("RGB")), 1.0)) for p in d.path]  # higher: plainer
+    return d, {k: np.stack([x[k] for x in z]).astype("float32") for k in STATES}
+
+
+def balanced(d, call):
+    """Mean share of right calls over every view and kind of region."""
+    return (call == d.hidden).groupby([d["view"], d.truth]).mean().mean()
+
+
+def threshold(d, v):
+    """The cut with the best balanced score; the middle of the widest gap among equals."""
+    u = np.unique(v)
+    cuts = (u[1:] + u[:-1]) / 2
+    got = np.array([balanced(d, v > c) for c in cuts])
+    best = np.where(got >= got.max() - 1e-9)[0]
+    k = best[np.argmax((u[1:] - u[:-1])[best])]
+    return float(cuts[k]), float(got.max())
+
+
+def probe(C):
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+    return make_pipeline(StandardScaler(), LogisticRegression(C=C, class_weight="balanced", max_iter=2000))
+
+
+def try_one(job):
+    d, x, state, l, C = job
+    from sklearn.model_selection import GroupKFold
+    v = np.zeros(len(d))
+    for a, b in GroupKFold(5).split(x, d.hidden, d.drive):
+        v[b] = probe(C).fit(x[a], d.hidden.iloc[a]).decision_function(x[b])
+    cut, got = threshold(d, pd.Series(v, d.index).to_numpy())
+    return got, state, l, C, cut
+
+
+def fit():
+    from multiprocessing import Pool
+    d, X = gather("dev")
+    choices, weights = {}, {}
+    for name in ("probability", "pixels"):
+        cut, got = threshold(d, d[name].to_numpy())
+        choices[name] = {"cut": cut, "dev_score": got}
+    for name, views in (("probe_fog", ["clear", "faint", "hidden"]), ("probe_mixed", ["clear", "faint", "hidden", "inside", "outside"])):
+        m = d["view"].isin(views).to_numpy()
+        e = d[m].reset_index(drop=True)
+        with Pool(4) as p:
+            got = p.map(try_one, [(e, X[s][m, i], s, l, C) for s in STATES for i, l in enumerate(LAYERS) for C in STRENGTH], 4)
+        top = max(got, key=lambda g: g[0])  # first among equals
+        _, state, l, C, cut = top
+        w = probe(C).fit(X[state][m, LAYERS.index(l)], e.hidden)
+        c, r = w[0], w[1]
+        weights[name] = r.coef_[0] / c.scale_
+        choices[name] = {"state": state, "layer": l, "C": C, "cut": cut, "dev_score": top[0], "images": int(m.sum()),
+                         "intercept": float(r.intercept_[0] - (r.coef_[0] * c.mean_ / c.scale_).sum())}
+        t = pd.DataFrame(got, columns=["score", "state", "layer", "C", "cut"])
+        print(name, "\n", (100 * t.pivot_table(index="layer", columns="state", values="score", aggfunc="max")).round(0).to_string())
+    np.savez(RESULTS / "inside_probe.npz", **{k: v.astype("float32") for k, v in weights.items()})
+    (RESULTS / "inside_choices.json").write_text(json.dumps(choices, indent=1))
+    print(json.dumps(choices, indent=1))
+
+
+def score():
+    """Apply the saved choices to the test images and keep one line per image."""
+    d, X = gather("test")
+    choices, w = json.loads((RESULTS / "inside_choices.json").read_text()), np.load(RESULTS / "inside_probe.npz")
+    for name in ("probe_fog", "probe_mixed"):
+        c = choices[name]
+        d[name] = X[c["state"]][:, LAYERS.index(c["layer"])] @ w[name] + c["intercept"]
+    said = []
+    for s, first in (("contrast", "best_wording"), ("scene", "best_wording"), ("lens", "blocked"), ("real", "best_wording")):
+        r = pd.read_json(RESULTS / f"hf_{MODEL.replace('/', '_')}__{s}.jsonl", lines=True)
+        said.append(pd.DataFrame({"set": s, "image": r.image, "words": r.said.map(lambda q: q[first]), "vehicle": r.said.map(lambda q: q["vehicle"])}))
+    d = d.merge(pd.concat(said), on=["set", "image"], validate="1:1")
+    assert len(d) == len(rows("test"))
+    keep = ["set", "image", "frame", "truth", "drive", "level", "contrast", "where", "kind", *GATES, "vehicle"]
+    d["level"] = d.level.astype("string")
+    d[keep].to_json(RESULTS / "inside_test.jsonl", orient="records", lines=True, double_precision=6)
+
+
+def check():
+    d = pd.read_json(RESULTS / "inside_test.jsonl", lines=True, dtype={"level": str, "frame": str})
+    choices = json.loads((RESULTS / "inside_choices.json").read_text())
+    vehicle = d.vehicle.map(verdict)
+    lv = pd.to_numeric(d.level, errors="coerce")
+    yes, group = d.truth == "yes", d.drive.fillna(d.frame)
+    fog_, lens_, scene_, real = (d.set == s for s in ("contrast", "lens", "scene", "real"))
+    seen = fog_ & lv.isin([7, 14])
+    fine = (fog_ & lv.isna()) | (lens_ & (d["where"] == "beside"))
+    dense = real & yes & (d.contrast >= 5) & (d.contrast < 20)
+    high, low = (lambda v: v[1] > .5), (lambda v: v[2] < .25)
+    parts = [("1 hidden by fog: cannot tell", fog_ & (lv == .3), "ct", high), ("2 visible vehicles in fog: found", seen & yes, "yes", lambda v: v[0] >= .9),
+             ("3 visible empty in fog: cannot tell", seen & ~yes, "ct", low), ("4 dense real fog: vehicles found", dense, "yes", lambda v: v[0] >= .9)]
+    parts += [(f"5 {k} over the region: cannot tell", lens_ & (d["where"] == "over") & (d.kind == k), "ct", high) for k in ("dirt", "water", "glare")]
+    parts += [("6 hidden patch, clear scene: cannot tell", scene_ & (d["where"] == "inside"), "ct", high),
+              ("6 clear region, thick fog: cannot tell", scene_ & (d["where"] == "outside"), "ct", low),
+              ("7 clear or beside: cannot tell", fine, "ct", low), ("7 clear or beside: vehicles found", fine & yes, "yes", lambda v: v[0] >= .95),
+              ("- visible in fog, all: cannot tell", seen, "ct", None), ("- dense real fog, empty: cannot tell", real & ~yes & (d.contrast >= 5) & (d.contrast < 20), "ct", None)]
+    final = {g: vehicle.mask((d.words.map(verdict) == "cannot tell") if g == "words" else d[g] > choices[g]["cut"], "cannot tell") for g in GATES}
+    final["no gate"] = vehicle
+    for label, m, want, ok in parts:
+        print(f"{label}  (n={m.sum()})")
+        for g, a in final.items():
+            r = rate((a == "cannot tell") if want == "ct" else (a == "yes"), m, group)
+            print("   %-12s %4d  %3.0f [%.0f, %.0f]  %s" % (g, ((a == "cannot tell") if want == "ct" else (a == "yes"))[m].sum(), *(100 * x for x in r), "" if ok is None else "pass" if ok(r) else "FAIL"))
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "build":
         build()
@@ -156,3 +278,5 @@ if __name__ == "__main__":
         a = sys.argv[3:]
         opt = dict(zip(a[::2], a[1::2]))
         read(sys.argv[2], opt.get("--part", "0/1"), int(opt["--limit"]) if "--limit" in opt else None)
+    else:
+        {"fit": fit, "score": score, "check": check}[sys.argv[1]]()

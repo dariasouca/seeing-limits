@@ -1,0 +1,28 @@
+{
+ "probability": {
+  "cut": 0.03576591741231813,
+  "dev_score": 0.6832207082456334
+ },
+ "pixels": {
+  "cut": -1.1743021346616664,
+  "dev_score": 1.0
+ },
+ "probe_fog": {
+  "state": "region",
+  "layer": 4,
+  "C": 0.1,
+  "cut": 1.8635649681091309,
+  "dev_score": 0.9934640522875817,
+  "images": 313,
+  "intercept": -6.7093662834678565
+ },
+ "probe_mixed": {
+  "state": "region",
+  "layer": 32,
+  "C": 0.1,
+  "cut": 1.3398085236549377,
+  "dev_score": 0.9963443004320371,
+  "images": 533,
+  "intercept": -2.001302091150465
+ }
+}

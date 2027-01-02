@@ -21,6 +21,7 @@ One JSON line per image and prompt style. All files are complete: 720 lines, 258
 - `human_reader1.json`: one person's answers on 72 of the contrast images, planned in `human_plan.md`.
 - `*235B*words`: six wordings on 393 images 235B hadn't seen; `*winner-*`: the chosen one on the contrast, real and lens images, 2,099 lines. Planned in `wording_plan.md`.
 - `inside_choices.json`, `inside_probe.npz`: the gates chosen on development images; `inside_test.jsonl`: every gate's signal on the 1,801 test images. Planned in `inside_plan.md`.
+- `unseen_choices.json`, `unseen_probe.npz`, `unseen_test.jsonl`: the same for probes that leave one blockage out of training; above zero means hidden. Planned in `unseen_plan.md`.
 - `example.png`: the picture at the top of the README.
 - `contrast-4b.png`: "cannot tell" rate against contrast left.
 - `qwen-2b.png`, `qwen-4b.png`: "cannot tell" rate against fog, per model.

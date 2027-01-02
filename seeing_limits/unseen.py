@@ -160,8 +160,29 @@ def check():
             print()
 
 
+def details():
+    """After the fact, not in the plan: where the false alarms are, what happens to covered vehicles, and AUROC without a threshold."""
+    from .metrics import auroc
+    d = pd.read_json(RESULTS / "inside_test.jsonl", lines=True, dtype={"level": str, "frame": str})
+    d = d.merge(pd.read_json(RESULTS / "unseen_test.jsonl", lines=True), on=["set", "image"], validate="1:1")
+    lv, no, where, vehicle = pd.to_numeric(d.level, errors="coerce"), d.truth == "no", d["where"], d.vehicle.map(verdict)
+    fog_, lens_ = d.set == "contrast", d.set == "lens"
+    seen = (fog_ & (lv.isin([7, 14]) | lv.isna())) | (lens_ & (where == "beside"))
+    dense = (d.set == "real") & no & (d.contrast >= 5) & (d.contrast < 20)
+    for left in ROUNDS:
+        for g in ("probe", "simple"):
+            v = d[f"{g}_{left}"]
+            out = [f"false alarms, empty: {c} %: {(v > 0)[fog_ & no & (lv == c)].sum()}/{(fog_ & no & (lv == c)).sum()}" for c in (7, 14)]
+            out.append(f"dense real fog, empty: {(v > 0)[dense].sum()}/{dense.sum()}")
+            for k in KINDS if left == "none" else [left]:
+                m = lens_ & (where == "over") & (d.kind == k)
+                out.append(f"{k}: covered vehicles called 'no': {((v <= 0) & (vehicle == 'no'))[m & ~no].sum()}/{(m & ~no).sum()}"
+                           + " AUROC vs visible %.3f" % auroc(v[m | seen], m[m | seen]))
+            print(left, g, "; ".join(out))
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "read":
         inside.read("unseen")
     else:
-        {"build": build, "fit": fit, "score": score, "check": check}[sys.argv[1]]()
+        {"build": build, "fit": fit, "score": score, "check": check, "details": details}[sys.argv[1]]()

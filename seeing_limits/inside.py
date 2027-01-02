@@ -88,6 +88,9 @@ def build():
 
 def rows(which):
     """Every image to read, with its path. Test: what the criteria need, each picture once."""
+    if which == "unseen":
+        from . import unseen
+        return unseen.rows()
     if which == "dev":
         return [r | {"path": str(DEV / r["image"]), "set": "dev"} for r in json.loads((DEV / "manifest.json").read_text())]
     out = []

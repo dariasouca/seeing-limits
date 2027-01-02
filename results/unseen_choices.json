@@ -1,0 +1,100 @@
+{
+ "probe_dirt": {
+  "trained_on": [
+   "water",
+   "glare"
+  ],
+  "input": "hint0 20",
+  "C": 0.1,
+  "cut": -4.645481109619141,
+  "dev_score": 0.9002484474402055,
+  "images": 973,
+  "intercept": 24.42797770521321
+ },
+ "simple_dirt": {
+  "trained_on": [
+   "water",
+   "glare"
+  ],
+  "input": "simple",
+  "C": 0.01,
+  "cut": 1.0610151290893555,
+  "dev_score": 0.8877995642701525,
+  "images": 973,
+  "intercept": 0.9722606917159965
+ },
+ "probe_water": {
+  "trained_on": [
+   "dirt",
+   "glare"
+  ],
+  "input": "vehicle 20",
+  "C": 0.01,
+  "cut": -1.810509443283081,
+  "dev_score": 0.9490595166068745,
+  "images": 973,
+  "intercept": 9.984514247893516
+ },
+ "simple_water": {
+  "trained_on": [
+   "dirt",
+   "glare"
+  ],
+  "input": "simple",
+  "C": 0.1,
+  "cut": 1.6624200344085693,
+  "dev_score": 0.8872851609779714,
+  "images": 973,
+  "intercept": 3.9358907562527676
+ },
+ "probe_glare": {
+  "trained_on": [
+   "dirt",
+   "water"
+  ],
+  "input": "region 16",
+  "C": 0.1,
+  "cut": -2.2355527877807617,
+  "dev_score": 0.9697848130189993,
+  "images": 973,
+  "intercept": -1.1400766038701304
+ },
+ "simple_glare": {
+  "trained_on": [
+   "dirt",
+   "water"
+  ],
+  "input": "simple",
+  "C": 0.1,
+  "cut": 0.49623996019363403,
+  "dev_score": 0.8550532716507016,
+  "images": 973,
+  "intercept": 2.6482974533384476
+ },
+ "probe_none": {
+  "trained_on": [
+   "dirt",
+   "water",
+   "glare"
+  ],
+  "input": "region 16",
+  "C": 0.1,
+  "cut": -1.955397605895996,
+  "dev_score": 0.9750188483156247,
+  "images": 1193,
+  "intercept": -1.513809302514681
+ },
+ "simple_none": {
+  "trained_on": [
+   "dirt",
+   "water",
+   "glare"
+  ],
+  "input": "simple",
+  "C": 0.1,
+  "cut": 0.4794161915779114,
+  "dev_score": 0.8761159110943093,
+  "images": 1193,
+  "intercept": 2.90212445223159
+ }
+}
